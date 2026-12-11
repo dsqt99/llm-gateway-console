@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Play, X } from "lucide-react";
 import { apiFetch } from "../api/client";
 import { OdometerNumber } from "../components/OdometerNumber";
@@ -56,11 +56,19 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
   const [hoveredBucketIdx, setHoveredBucketIdx] = useState<number | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<SelectedDetail | null>(null);
   const [probeOpen, setProbeOpen] = useState(false);
-  const [probeModel, setProbeModel] = useState("Qwen/Qwen4-35B-A3B-FP8");
+  const [probeModel, setProbeModel] = useState("");
   const [probeAlias, setProbeAlias] = useState("console-probe");
   const [probePrompt, setProbePrompt] = useState("Reply with OK in one word.");
   const [probeRunning, setProbeRunning] = useState(false);
   const [probeResult, setProbeResult] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (probeModel) return;
+    const candidate =
+      snapshot?.models?.[0]?.name ||
+      snapshot?.machines?.flatMap((m) => m.loaded_models || [])?.[0];
+    if (candidate) setProbeModel(candidate);
+  }, [probeModel, snapshot]);
 
   const keys = snapshot?.api_keys || [];
   const models = snapshot?.models || [];
@@ -1150,6 +1158,7 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                   type="text"
                   value={probeModel}
                   onChange={(e) => setProbeModel(e.target.value)}
+                  placeholder="model-name"
                   className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand"
                   required
                 />

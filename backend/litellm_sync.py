@@ -13,66 +13,29 @@ from db import db_session, utc_now_iso
 
 logger = logging.getLogger("gateway-console.litellm_sync")
 
-KNOWN_CONTAINER_MACHINES: Dict[str, Dict[str, Any]] = {
-    "qwen": {
-        "name": "rtx3090-tp2-qwen",
-        "machine_type": "vllm",
-        "gpu_indices": [0, 2],
-        "max_slots": 16,
-        "color": "#16a34a",
-        "notes": "Primary LLM · 2x RTX 3090 (TP=2) · Qwen4-35B-A3B-FP8",
-    },
-    "z-image-turbo": {
-        "name": "rtx3090-gpu1-omni",
-        "machine_type": "vllm-omni",
-        "gpu_indices": [1],
-        "max_slots": 4,
-        "color": "#3b82f6",
-        "notes": "Image Generation · RTX 3090 GPU 1 · Z-Image-Turbo",
-    },
-    "qwen-embedding": {
-        "name": "rtx3090-gpu3-embed",
-        "machine_type": "vllm",
-        "gpu_indices": [3],
-        "max_slots": 16,
-        "color": "#7c5ce7",
-        "notes": "Pooling Embeddings · RTX 3090 GPU 3 · Qwen3-Embedding-0.6B",
-    },
-    "bge-reranker": {
-        "name": "rtx3090-gpu3-rerank",
-        "machine_type": "vllm",
-        "gpu_indices": [3],
-        "max_slots": 16,
-        "color": "#c2410c",
-        "notes": "Reranker · RTX 3090 GPU 3 · BAAI/bge-reranker-v2-m3",
-    },
-    "senocr-vi": {
-        "name": "rtx3090-gpu3-ocr",
-        "machine_type": "vllm",
-        "gpu_indices": [3],
-        "max_slots": 8,
-        "color": "#be123c",
-        "notes": "Vietnamese OCR · RTX 3090 GPU 3 · SenOCR-Vi",
-    },
-    "hunyuan-ocr": {
-        "name": "rtx3090-gpu3-hunyuan",
-        "machine_type": "vllm",
-        "gpu_indices": [3],
-        "max_slots": 8,
-        "color": "#0891b2",
-        "notes": "OCR · RTX 3090 GPU 3 · HunyuanOCR",
-    },
-    "clef-decision": {
-        "name": "rtx3090-gpu3-decision",
-        "machine_type": "vllm",
-        "gpu_indices": [3],
-        "max_slots": 16,
-        "color": "#6d28d9",
-        "notes": "Decision / Fast LLM · RTX 3090 GPU 3",
-    },
+PALETTE = ["#16a34a", "#3b82f6", "#7c5ce7", "#c2410c", "#be123c", "#0891b2", "#0f766e", "#9333ea"]
+ALLOWED_STRATEGIES = {
+    "simple-shuffle",
+    "least-busy",
+    "latency-based-routing",
+    "usage-based-routing-v2",
+    "primary-with-fallback",
 }
 
-PALETTE = ["#16a34a", "#3b82f6", "#7c5ce7", "#c2410c", "#be123c", "#0891b2", "#0f766e", "#9333ea"]
+
+def _infer_machine_type(api_base: str, upstream_model: str, mode: str, hostname: str) -> str:
+    lower_model = upstream_model.lower()
+    lower_host = hostname.lower()
+    parsed = urlparse(api_base)
+    if "ollama" in lower_model or "ollama" in lower_host or parsed.port == 11434:
+        return "ollama"
+    if mode == "image_generation":
+        return "vllm-omni"
+    if "sglang" in lower_model or "sglang" in lower_host:
+        return "sglang"
+    if "vllm" in lower_model or ("." not in lower_host and lower_host not in ("localhost", "127.0.0.1")):
+        return "vllm"
+    return "openai"
 
 
 def _base_root_url(api_base: str) -> str:
@@ -102,7 +65,18 @@ def bootstrap_from_litellm_and_docker() -> None:
         model_list = cfg.get("model_list") or []
         now = utc_now_iso()
 
+        try:
+            from collector import _inspect_docker_containers
+
+            docker_map = _inspect_docker_containers()
+        except Exception:
+            docker_map = {}
+
         host_to_machine_id: Dict[str, int] = {}
+        host_to_machine_name: Dict[str, str] = {}
+        used_machine_names: set[str] = set()
+        model_to_machines: Dict[str, List[str]] = {}
+        model_is_alias: Dict[str, bool] = {}
         color_idx = 0
 
         for idx, item in enumerate(model_list):
@@ -119,26 +93,24 @@ def bootstrap_from_litellm_and_docker() -> None:
             parsed = urlparse(api_base)
             hostname = (parsed.hostname or f"host-{idx}").lower()
             root_url = _base_root_url(api_base)
+            mode = str(mi.get("mode") or ("embedding" if "embedding" in model_name.lower() else "rerank" if "rerank" in model_name.lower() else "chat"))
 
             if root_url not in host_to_machine_id:
-                preset = KNOWN_CONTAINER_MACHINES.get(hostname)
-                if preset:
-                    m_name = preset["name"]
-                    m_type = preset["machine_type"]
-                    gpu_indices = preset["gpu_indices"]
-                    max_slots = int(lp.get("max_parallel_requests") or preset["max_slots"])
-                    color = preset["color"]
-                    container = hostname
-                    notes = preset["notes"]
-                else:
-                    m_name = hostname
-                    m_type = "vllm"
-                    gpu_indices = []
-                    max_slots = int(lp.get("max_parallel_requests") or 16)
-                    color = PALETTE[color_idx % len(PALETTE)]
-                    color_idx += 1
-                    container = hostname if "." not in hostname and hostname not in ("localhost", "127.0.0.1") else ""
-                    notes = f"Discovered from litellm_config.yaml ({root_url})"
+                container = hostname if hostname in docker_map else (hostname if "." not in hostname and hostname not in ("localhost", "127.0.0.1") else "")
+                dinfo = docker_map.get(container) or {}
+
+                m_name = hostname
+                if m_name in used_machine_names:
+                    port_suffix = f"-{parsed.port}" if parsed.port else f"-{idx}"
+                    m_name = f"{hostname}{port_suffix}"
+                used_machine_names.add(m_name)
+
+                m_type = _infer_machine_type(api_base, upstream_model, mode, hostname)
+                gpu_indices = dinfo.get("gpu_indices") or []
+                max_slots = int(dinfo.get("vllm_max_num_seqs") or lp.get("max_parallel_requests") or 16)
+                color = PALETTE[color_idx % len(PALETTE)]
+                color_idx += 1
+                notes = f"Auto-discovered from litellm_config.yaml ({root_url})"
 
                 conn.execute(
                     """
@@ -163,9 +135,19 @@ def bootstrap_from_litellm_and_docker() -> None:
                 row = conn.execute("SELECT id FROM machines WHERE name = ?", (m_name,)).fetchone()
                 if row:
                     host_to_machine_id[root_url] = row["id"]
+                    host_to_machine_name[root_url] = m_name
 
             machine_id = host_to_machine_id.get(root_url)
-            mode = str(mi.get("mode") or ("embedding" if "embedding" in model_name.lower() else "rerank" if "rerank" in model_name.lower() else "chat"))
+            machine_name = host_to_machine_name.get(root_url)
+            if machine_name:
+                targets = model_to_machines.setdefault(model_name, [])
+                if machine_name not in targets:
+                    targets.append(machine_name)
+
+            raw_upstream_tail = upstream_model.split("/", 1)[-1]
+            if model_name == "default" or (raw_upstream_tail and model_name != raw_upstream_tail):
+                model_is_alias[model_name] = True
+
             conn.execute(
                 """
                 INSERT INTO upstreams
@@ -189,37 +171,23 @@ def bootstrap_from_litellm_and_docker() -> None:
                 ),
             )
 
-        # Seed default routing rules for aliases so Live Map displays routing rules out of the box
-        seed_rules = [
-            {
-                "name": "Default Alias -> Qwen4 TP2",
-                "match_model": "default",
-                "strategy": "primary-with-fallback",
-                "targets": ["rtx3090-tp2-qwen"],
-                "fallback": ["rtx3090-gpu3-decision"],
-                "priority": 10,
-                "description": "Routes default model alias to primary 2x RTX 3090 Qwen4 engine.",
-            },
-            {
-                "name": "Qwen4 Alias -> RTX3090 TP2",
-                "match_model": "qwen-4-35b-a3b",
-                "strategy": "least-busy",
-                "targets": ["rtx3090-tp2-qwen"],
-                "fallback": [],
-                "priority": 20,
-                "description": "Maps short qwen-4-35b-a3b alias to primary 2x RTX 3090 node.",
-            },
-            {
-                "name": "Fast Decision -> GPU3",
-                "match_model": "qwen-3.5-9b",
-                "strategy": "simple-shuffle",
-                "targets": ["rtx3090-gpu3-decision"],
-                "fallback": ["rtx3090-tp2-qwen"],
-                "priority": 30,
-                "description": "Routes fast 9B decision calls to auxiliary GPU 3 with TP2 fallback.",
-            },
-        ]
-        for r in seed_rules:
+        # Dynamically seed routing rules from router_settings & discovered aliases in litellm_config.yaml
+        router_settings = cfg.get("router_settings") or {}
+        raw_strategy = str(router_settings.get("routing_strategy") or "least-busy")
+        default_strategy = raw_strategy if raw_strategy in ALLOWED_STRATEGIES else "least-busy"
+        fallback_map: Dict[str, List[str]] = {}
+        for fb_entry in router_settings.get("fallbacks") or []:
+            if isinstance(fb_entry, dict):
+                for src_model, fb_targets in fb_entry.items():
+                    if isinstance(fb_targets, list):
+                        fallback_map[str(src_model)] = [str(x) for x in fb_targets if x]
+
+        rule_idx = 1
+        for m_name, targets in model_to_machines.items():
+            fallbacks = fallback_map.get(m_name, [])
+            if len(targets) <= 1 and not model_is_alias.get(m_name) and not fallbacks:
+                continue
+            strategy = "primary-with-fallback" if fallbacks else default_strategy
             conn.execute(
                 """
                 INSERT OR IGNORE INTO routing_rules
@@ -227,16 +195,17 @@ def bootstrap_from_litellm_and_docker() -> None:
                 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
                 """,
                 (
-                    r["name"],
-                    r["match_model"],
-                    r["strategy"],
-                    json.dumps(r["targets"]),
-                    json.dumps(r["fallback"]),
-                    r["priority"],
-                    r["description"],
+                    f"Route: {m_name}",
+                    m_name,
+                    strategy,
+                    json.dumps(targets),
+                    json.dumps(fallbacks),
+                    rule_idx * 10,
+                    f"Auto-discovered route from litellm_config.yaml for {m_name}.",
                     now,
                 ),
             )
+            rule_idx += 1
     logger.info("Bootstrapped machines, upstreams, and routing rules from litellm_config.yaml")
 
 

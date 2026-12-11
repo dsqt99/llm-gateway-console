@@ -14,7 +14,7 @@ export const RoutingRulesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const [name, setName] = useState("");
   const [matchModel, setMatchModel] = useState("");
   const [strategy, setStrategy] = useState("least-busy");
-  const [targetsCsv, setTargetsCsv] = useState("rtx3090-tp2-qwen");
+  const [targetsCsv, setTargetsCsv] = useState("");
   const [fallbackCsv, setFallbackCsv] = useState("");
   const [priority, setPriority] = useState(50);
   const [description, setDescription] = useState("");
@@ -193,7 +193,7 @@ export const RoutingRulesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
             <form onSubmit={handleCreate} className="space-y-3 text-sm">
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("ruleName")}</label>
-                <input value={name} onChange={(e) => setName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" placeholder="Qwen4 Primary" />
+                <input value={name} onChange={(e) => setName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" placeholder="Primary Chat Route" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -212,7 +212,7 @@ export const RoutingRulesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("targetsFallbacks")}</label>
-                <input value={targetsCsv} onChange={(e) => setTargetsCsv(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" />
+                <input value={targetsCsv} onChange={(e) => setTargetsCsv(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="vllm-worker-1" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

@@ -201,7 +201,7 @@ const DICT = {
 
     // Machines
     machinesTitle: "Machines",
-    machinesSubtitle: "Local 4x RTX 3090 vLLM nodes and remote LLM workers",
+    machinesSubtitle: "Local GPU inference nodes and remote LLM workers",
     addRemoteMachine: "Add remote machine",
 
     // Benchmarks
@@ -423,7 +423,7 @@ const DICT = {
 
     // Machines
     machinesTitle: "Máy chủ GPU",
-    machinesSubtitle: "Các node vLLM 4x RTX 3090 nội bộ và worker LLM từ xa",
+    machinesSubtitle: "Các node GPU nội bộ và worker LLM từ xa",
     addRemoteMachine: "Thêm máy từ xa",
 
     // Benchmarks

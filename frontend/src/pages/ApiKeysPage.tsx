@@ -167,7 +167,7 @@ export const ApiKeysPage: React.FC<{ user: AuthUser }> = ({ user }) => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("model")} (comma-separated)</label>
-                <input value={allowedCsv} onChange={(e) => setAllowedCsv(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="Qwen/Qwen4-35B-A3B-FP8" />
+                <input value={allowedCsv} onChange={(e) => setAllowedCsv(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="model-a, model-b" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">RPM Limit</label>

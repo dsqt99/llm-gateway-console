@@ -14,7 +14,7 @@ interface ConnectInfo {
 export const ConnectPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const { t } = useI18n();
   const [info, setInfo] = useState<ConnectInfo | null>(null);
-  const [model, setModel] = useState("Qwen/Qwen4-35B-A3B-FP8");
+  const [model, setModel] = useState("");
   const [alias, setAlias] = useState("console-probe");
   const [prompt, setPrompt] = useState("Reply with OK in one word.");
   const [probeOut, setProbeOut] = useState<string | null>(null);
@@ -32,13 +32,14 @@ export const ConnectPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   }, []);
 
   const baseUrl = info?.litellm_base_url || "http://127.0.0.1:4000/v1";
+  const displayModel = model || "your-model-name";
 
   const curlSnippet = `curl ${baseUrl}/chat/completions \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer YOUR_LITELLM_OR_VIRTUAL_KEY" \\
   -H "X-API-Key-Name: ${alias}" \\
   -d '{
-    "model": "${model}",
+    "model": "${displayModel}",
     "messages": [{"role": "user", "content": "Hello!"}]
   }'`;
 
@@ -51,7 +52,7 @@ client = OpenAI(
 )
 
 resp = client.chat.completions.create(
-    model="${model}",
+    model="${displayModel}",
     messages=[{"role": "user", "content": "Hello!"}],
 )
 print(resp.choices[0].message.content)`;

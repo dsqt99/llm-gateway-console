@@ -12,7 +12,7 @@ export const BenchmarksPage: React.FC<{ user: AuthUser; theme: ThemeMode }> = ({
   const { t } = useI18n();
   const [benchmarks, setBenchmarks] = useState<BenchmarkRecord[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [modelName, setModelName] = useState("Qwen/Qwen4-35B-A3B-FP8");
+  const [modelName, setModelName] = useState("");
   const [concurrency, setConcurrency] = useState(2);
   const [numRequests, setNumRequests] = useState(4);
   const [maxTokens, setMaxTokens] = useState(64);
@@ -29,6 +29,13 @@ export const BenchmarksPage: React.FC<{ user: AuthUser; theme: ThemeMode }> = ({
 
   useEffect(() => {
     load().catch(() => setLoaded(true));
+    apiFetch<{ models?: string[] }>("/api/connect/info")
+      .then((res) => {
+        if (res.models?.length) {
+          setModelName((prev) => prev || res.models![0]);
+        }
+      })
+      .catch(() => {});
     const timer = setInterval(() => load().catch(() => {}), 3000);
     return () => clearInterval(timer);
   }, []);
@@ -82,7 +89,7 @@ export const BenchmarksPage: React.FC<{ user: AuthUser; theme: ThemeMode }> = ({
         <form onSubmit={handleRun} className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end text-xs">
           <div className="sm:col-span-2">
             <label className="block font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("model")}</label>
-            <input value={modelName} onChange={(e) => setModelName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono" />
+            <input value={modelName} onChange={(e) => setModelName(e.target.value)} required placeholder="model-name" className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono" />
           </div>
           <div>
             <label className="block font-medium text-zinc-600 dark:text-zinc-400 mb-1">Concurrency</label>

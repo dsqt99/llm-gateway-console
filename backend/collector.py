@@ -107,12 +107,37 @@ def _inspect_docker_containers() -> Dict[str, Dict[str, Any]]:
             cmd_str = " ".join(str(x) for x in cmd_tokens) if isinstance(cmd_tokens, list) else str(cmd_tokens)
             max_seqs_match = re.search(r"--max-num-seqs(?:=|\s+)(\d+)", cmd_str)
             vllm_max_num_seqs = int(max_seqs_match.group(1)) if max_seqs_match else None
+
+            gpu_indices: List[int] = []
+            for req in (item.get("HostConfig") or {}).get("DeviceRequests") or []:
+                for dev_id in (req.get("DeviceIDs") or []):
+                    if str(dev_id).isdigit():
+                        idx = int(dev_id)
+                        if idx not in gpu_indices:
+                            gpu_indices.append(idx)
+            if not gpu_indices:
+                env_list = (item.get("Config") or {}).get("Env") or []
+                for env_var in env_list:
+                    if not isinstance(env_var, str):
+                        continue
+                    if env_var.startswith(("CUDA_VISIBLE_DEVICES=", "NVIDIA_VISIBLE_DEVICES=")):
+                        raw_val = env_var.split("=", 1)[1].strip()
+                        for tok in raw_val.split(","):
+                            tok = tok.strip()
+                            if tok.isdigit():
+                                idx = int(tok)
+                                if idx not in gpu_indices:
+                                    gpu_indices.append(idx)
+                        if gpu_indices:
+                            break
+
             result[cname] = {
                 "status": status,
                 "health": health,
                 "ip": ip_addr,
                 "host_port": host_port,
                 "vllm_max_num_seqs": vllm_max_num_seqs,
+                "gpu_indices": gpu_indices,
             }
     except Exception:
         pass

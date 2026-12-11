@@ -127,8 +127,8 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
           {gpus.map((g) => (
             <div key={g.index} className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-3.5 space-y-2">
               <div className="flex justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                <span>GPU {g.index} · RTX 3090</span>
-                <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">{g.temperature_c}°C · {g.power_draw_w}W</span>
+                <span className="truncate">GPU {g.index} · {(g.name || "GPU").replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}</span>
+                <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">{g.temperature_c}°C · {g.power_draw_w}W</span>
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex-1 h-2 bg-[#F1F3F6] dark:bg-[#1C202B] rounded-full overflow-hidden">

@@ -15,7 +15,7 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const [modalOpen, setModalOpen] = useState(false);
   const [modelName, setModelName] = useState("");
   const [upstreamModel, setUpstreamModel] = useState("");
-  const [apiBase, setApiBase] = useState("http://qwen:8000/v1");
+  const [apiBase, setApiBase] = useState("");
   const [machineId, setMachineId] = useState<string>("");
   const [mode, setMode] = useState("chat");
   const [maxParallel, setMaxParallel] = useState(16);
@@ -161,15 +161,15 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
             <form onSubmit={handleAdd} className="space-y-3 text-sm">
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("model")}</label>
-                <input value={modelName} onChange={(e) => setModelName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" placeholder="qwen3-coder-32b" />
+                <input value={modelName} onChange={(e) => setModelName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" placeholder="my-llm-model" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Upstream Model</label>
-                <input value={upstreamModel} onChange={(e) => setUpstreamModel(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="hosted_vllm/Qwen/Qwen3-Coder-32B" />
+                <input value={upstreamModel} onChange={(e) => setUpstreamModel(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="hosted_vllm/org/model-name" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">API Base URL</label>
-                <input value={apiBase} onChange={(e) => setApiBase(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" />
+                <input value={apiBase} onChange={(e) => setApiBase(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="http://vllm-worker:8000/v1" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
