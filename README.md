@@ -22,11 +22,46 @@
 
 While LiteLLM handles OpenAI-compatible routing and fallback across upstream endpoints, LLM Gateway Console gives operators a live bird's-eye view of **which API key called which model, which routing rule matched, which GPU worker handled it, how many concurrency slots are occupied, and at what decode throughput (`tok/s`)** — updated over WebSockets every 2 seconds without slowing down inference traffic.
 
-<!--
-Add screenshots before tagging your GitHub release:
-![Live Routing Map](docs/screenshots/live-map.png)
-![Cluster Overview & GPU Telemetry](docs/screenshots/overview.png)
--->
+<p align="center">
+  <img src="docs/demo.gif" alt="LLM Gateway Console Live Demo" width="100%" />
+</p>
+
+<p align="center">
+  <a href="docs/demo.mp4">Watch full-resolution MP4 demo</a>
+</p>
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Live Routing Map (Dark Mode)</strong><br />
+      <img src="docs/screenshots/live-map-dark.png" alt="Live Routing Map (Dark Mode)" />
+    </td>
+    <td width="50%">
+      <strong>Live Routing Map (Light Mode)</strong><br />
+      <img src="docs/screenshots/live-map-light.png" alt="Live Routing Map (Light Mode)" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Cluster Overview &amp; GPU VRAM</strong><br />
+      <img src="docs/screenshots/overview-dark.png" alt="Cluster Overview &amp; GPU VRAM" />
+    </td>
+    <td width="50%">
+      <strong>GPU Machines Telemetry</strong><br />
+      <img src="docs/screenshots/machines-dark.png" alt="GPU Machines Telemetry" />
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <strong>Performance &amp; Latency Analytics</strong><br />
+      <img src="docs/screenshots/performance-dark.png" alt="Performance &amp; Latency Analytics" />
+    </td>
+  </tr>
+</table>
 
 ---
 
