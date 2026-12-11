@@ -1,0 +1,36 @@
+# Environment & local secrets
+.env
+.env.local
+.env.*.local
+
+# Runtime SQLite data & generated secrets
+data/
+*.db
+*.db-wal
+*.db-shm
+.bootstrap_credentials
+.session_secret
+.ingest_secret
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS / Editors / Logs
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
