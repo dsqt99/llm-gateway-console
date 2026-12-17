@@ -176,10 +176,10 @@ export const App: React.FC = () => {
 
   if (checkingAuth) {
     return (
-      <div className="min-h-[100dvh] bg-[#F7F8FA] dark:bg-[#0E1015] flex items-center justify-center p-6">
+      <div className="min-h-[100dvh] bg-[#FAFAFA] dark:bg-[#0A0A0B] flex items-center justify-center p-6">
         <div className="w-full max-w-md space-y-3">
-          <SkeletonBox className="h-8 w-44" />
-          <SkeletonBox className="h-36 w-full rounded-2xl" />
+          <SkeletonBox className="h-7 w-40" />
+          <SkeletonBox className="h-40 w-full rounded-xl" />
         </div>
       </div>
     );
@@ -189,50 +189,16 @@ export const App: React.FC = () => {
     return <LoginPage onSuccess={(u) => setUser(u)} theme={theme} onToggleTheme={toggleTheme} />;
   }
 
-  return (
-    <div className="min-h-[100dvh] flex flex-col md:flex-row bg-[#F7F8FA] dark:bg-[#0E1015] text-[#18181B] dark:text-[#F4F4F5]">
-      {/* Mobile Top Bar */}
-      <header className="md:hidden sticky top-0 z-30 px-3 py-2 bg-rail text-white border-b border-[#1E2330] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open navigation"
-            className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-rail-hover min-h-[44px] min-w-[44px] flex items-center justify-center"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <span className="font-semibold text-sm tracking-tight truncate">{t("brandTitle")}</span>
-          <span className="text-xs text-zinc-400 truncate">/ {t(PAGE_TO_I18N[page])}</span>
-        </div>
+  const inFlight = snapshot?.summary.in_flight ?? 0;
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setCmdOpen(true)}
-            aria-label={t("quickSearch")}
-            className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-rail-hover min-h-[44px] min-w-[44px] flex items-center justify-center"
-          >
-            <Search className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            className="p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-rail-hover min-h-[44px] min-w-[44px] flex items-center justify-center"
-          >
-            {theme === "dark" ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#8C98F8]" />}
-          </button>
-          <button
-            type="button"
-            onClick={toggleLocale}
-            className="px-2 py-1.5 rounded-lg bg-[#1C202B] font-mono text-[11px] font-semibold text-zinc-200 min-h-[36px]"
-          >
-            {locale.toUpperCase()}
-          </button>
-          <span className={`w-2 h-2 rounded-full ml-0.5 ${wsConnected ? "bg-emerald-400 live-dot" : "bg-amber-400"}`} />
-        </div>
-      </header>
+  return (
+    <div className="min-h-[100dvh] flex flex-col md:flex-row bg-[#FAFAFA] dark:bg-[#0A0A0B] text-[#111111] dark:text-[#F5F5F4]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#111111] focus:text-white dark:focus:bg-[#F5F5F4] dark:focus:text-[#0A0A0B] text-xs font-medium"
+      >
+        {t("skipToContent")}
+      </a>
 
       <Sidebar
         activePage={page}
@@ -243,39 +209,115 @@ export const App: React.FC = () => {
         onCloseMobile={() => setMobileOpen(false)}
         user={user}
         onLogout={handleLogout}
-        wsConnected={wsConnected}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onOpenCommandPalette={() => setCmdOpen(true)}
       />
 
-      <main className="flex-1 min-w-0 p-3.5 sm:p-5 lg:p-6 overflow-x-hidden">
-        <div className="max-w-[1440px] mx-auto">
-          {page === "overview" && <OverviewPage onGoLive={() => navigate("live")} theme={theme} />}
-          {page === "performance" && <PerformancePage theme={theme} />}
-          {page === "usage" && <UsagePage theme={theme} />}
-          {page === "live" && (
-            <LiveMapPage
-              snapshot={snapshot}
-              windowMode={windowMode}
-              onWindowChange={setWindowMode}
-              onRefresh={fetchSnapshot}
-              user={user}
-            />
-          )}
-          {page === "routing-rules" && <RoutingRulesPage user={user} />}
-          {page === "requests" && <RequestsPage />}
-          {page === "upstreams" && <UpstreamsPage user={user} />}
-          {page === "machines" && <MachinesPage user={user} />}
-          {page === "benchmarks" && <BenchmarksPage user={user} theme={theme} />}
-          {page === "api-keys" && <ApiKeysPage user={user} />}
-          {page === "connect" && <ConnectPage user={user} />}
-          {page === "users" && <UsersRolesPage user={user} />}
-          {page === "audit-log" && <AuditLogPage user={user} />}
-          {page === "account" && <AccountPage user={user} />}
-          {page === "settings" && <SettingsPage user={user} />}
-        </div>
-      </main>
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Sticky Top Utility Bar */}
+        <header className="sticky top-0 z-30 h-12 px-4 sm:px-6 lg:px-8 bg-[#FAFAFA]/85 dark:bg-[#0A0A0B]/85 backdrop-blur-md border-b border-[#EAEAE6] dark:border-white/[0.06] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open navigation"
+              className="md:hidden -ml-1.5 p-2 rounded-lg text-[#575753] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white hover:bg-[#EFEFEA] dark:hover:bg-white/[0.06] min-h-[44px] min-w-[44px] flex items-center justify-center"
+            >
+              <Menu className="w-4 h-4" strokeWidth={1.6} />
+            </button>
+
+            <div className="flex items-center gap-2 text-[13px] min-w-0">
+              <span className="hidden sm:inline font-medium text-[#8A8A84] dark:text-[#6E6E77]">
+                {t("brandTitle")}
+              </span>
+              <span className="hidden sm:inline text-[#D4D4CE] dark:text-white/[0.14]">/</span>
+              <span className="font-medium text-[#111111] dark:text-[#F5F5F4] truncate">
+                {t(PAGE_TO_I18N[page])}
+              </span>
+            </div>
+
+            <div className="hidden sm:inline-flex items-center gap-1.5 ml-2 px-2 py-0.5 rounded-md bg-white dark:bg-[#111113] border border-[#EAEAE6] dark:border-white/[0.07] text-[11px] font-mono text-[#575753] dark:text-[#A1A1AA]">
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  wsConnected ? "bg-[#10B981] live-dot" : "bg-[#D97706]"
+                }`}
+              />
+              <span>{wsConnected ? t("streamLive") : t("polling")}</span>
+              {inFlight > 0 && (
+                <>
+                  <span className="text-[#D4D4CE] dark:text-white/[0.16]">·</span>
+                  <span className="text-[#111111] dark:text-[#F5F5F4] font-semibold tabular-nums">
+                    {inFlight} {t("inFlight")}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              aria-label={t("quickSearch")}
+              className="inline-flex items-center gap-2 px-2.5 h-8 sm:h-7 min-h-[36px] sm:min-h-0 rounded-lg bg-white dark:bg-[#111113] border border-[#E4E4E0] dark:border-white/[0.08] text-[#6B6B66] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-[#F5F5F4] hover:border-[#D4D4CE] dark:hover:border-white/[0.16] transition-colors text-[12px]"
+            >
+              <Search className="w-3.5 h-3.5 shrink-0" strokeWidth={1.6} />
+              <span className="hidden sm:inline">{t("quickSearch")}</span>
+              <kbd className="hidden sm:inline-block kbd-chip">⌘K</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleLocale}
+              title="EN / VI"
+              className="px-2.5 h-8 sm:h-7 min-h-[36px] sm:min-h-0 rounded-lg bg-white dark:bg-[#111113] border border-[#E4E4E0] dark:border-white/[0.08] font-mono text-[11px] font-medium text-[#575753] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F5F5F4] transition-colors"
+            >
+              {locale.toUpperCase()}
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              title={theme === "dark" ? t("lightMode") : t("darkMode")}
+              className="w-8 h-8 sm:w-7 sm:h-7 min-h-[36px] min-w-[36px] sm:min-h-0 sm:min-w-0 rounded-lg bg-white dark:bg-[#111113] border border-[#E4E4E0] dark:border-white/[0.08] text-[#575753] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-[#F5F5F4] flex items-center justify-center transition-colors"
+            >
+              {theme === "dark" ? (
+                <Sun className="w-3.5 h-3.5" strokeWidth={1.6} />
+              ) : (
+                <Moon className="w-3.5 h-3.5" strokeWidth={1.6} />
+              )}
+            </button>
+          </div>
+        </header>
+
+        <main id="main-content" className="flex-1 min-w-0 px-4 py-5 sm:px-6 lg:px-8 overflow-x-hidden">
+          <div className="max-w-[1440px] mx-auto">
+            {page === "overview" && <OverviewPage onGoLive={() => navigate("live")} theme={theme} />}
+            {page === "performance" && <PerformancePage theme={theme} />}
+            {page === "usage" && <UsagePage theme={theme} />}
+            {page === "live" && (
+              <LiveMapPage
+                snapshot={snapshot}
+                windowMode={windowMode}
+                onWindowChange={setWindowMode}
+                onRefresh={fetchSnapshot}
+                user={user}
+                theme={theme}
+              />
+            )}
+            {page === "routing-rules" && <RoutingRulesPage user={user} />}
+            {page === "requests" && <RequestsPage />}
+            {page === "upstreams" && <UpstreamsPage user={user} />}
+            {page === "machines" && <MachinesPage user={user} />}
+            {page === "benchmarks" && <BenchmarksPage user={user} theme={theme} />}
+            {page === "api-keys" && <ApiKeysPage user={user} />}
+            {page === "connect" && <ConnectPage user={user} />}
+            {page === "users" && <UsersRolesPage user={user} />}
+            {page === "audit-log" && <AuditLogPage user={user} />}
+            {page === "account" && <AccountPage user={user} />}
+            {page === "settings" && <SettingsPage user={user} />}
+          </div>
+        </main>
+      </div>
 
       <CommandPalette
         open={cmdOpen}

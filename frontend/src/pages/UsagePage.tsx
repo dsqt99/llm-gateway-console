@@ -36,7 +36,7 @@ export const UsagePage: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
 
   if (!data) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <KpiStripSkeleton count={4} />
         <CardSkeleton heightClass="h-64" />
       </div>
@@ -48,23 +48,28 @@ export const UsagePage: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
   const activeRows = breakdownTab === "model" ? data.by_model : data.by_key;
 
   return (
-    <div className="space-y-4 cascade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 cascade-in">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(1.1875rem,1.5vw,1.375rem)] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-[clamp(1.375rem,2vw,1.625rem)] font-semibold text-[#111111] dark:text-[#F5F5F4] tracking-[-0.03em] leading-[1.15]">
             {t("usageTitle")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{t("usageSubtitle")}</p>
+          <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA] mt-1 max-w-[65ch]">
+            {t("usageSubtitle")}
+          </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg bg-white dark:bg-[#151821] border border-zinc-200 dark:border-[#252A38] p-0.5">
+          <div className="inline-flex rounded-lg bg-[#F5F5F3] dark:bg-[#161619] border border-[#EAEAE6] dark:border-white/[0.06] p-0.5">
             {(["15m", "1h", "24h", "7d", "30d"] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
-                className={`px-2.5 py-1.5 sm:py-1 text-xs font-mono font-medium rounded-md ${
-                  range === r ? "bg-brand text-white" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                className={`px-2.5 py-1.5 sm:py-1 text-[12px] font-mono font-medium rounded-md transition-colors ${
+                  range === r
+                    ? "bg-[#111111] text-white dark:bg-[#F5F5F4] dark:text-[#0A0A0B]"
+                    : "text-[#575753] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white"
                 }`}
               >
                 {r}
@@ -73,65 +78,101 @@ export const UsagePage: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
           </div>
           <a
             href={`/api/usage/export?range=${range}`}
-            className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg border border-zinc-200 dark:border-[#252A38] bg-white dark:bg-[#151821] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#1C202B]"
+            className="btn-secondary px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[12px]"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5" strokeWidth={1.6} />
             {t("exportCsv")}
           </a>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Unified 4-Cell Hairline KPI Strip */}
+      <div className="surface-card grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EAEAE6] dark:divide-white/[0.06] overflow-hidden">
         {[
           { label: t("totalCalls"), val: tot.calls.toLocaleString() },
           { label: t("promptTokens"), val: tot.prompt_tokens.toLocaleString() },
           { label: t("completionTokens"), val: tot.completion_tokens.toLocaleString() },
           { label: t("totalTokens"), val: tot.total_tokens.toLocaleString() },
         ].map((c) => (
-          <div key={c.label} className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-3.5">
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">{c.label}</div>
-            <OdometerNumber value={c.val} className="text-xl font-semibold text-zinc-900 dark:text-zinc-100 mt-1" />
+          <div key={c.label} className="p-4 space-y-1.5">
+            <div className="text-[11px] font-medium text-[#8A8A84] dark:text-[#71717A]">{c.label}</div>
+            <OdometerNumber
+              value={c.val}
+              className="text-[22px] sm:text-[24px] font-medium tracking-[-0.03em] text-[#111111] dark:text-[#F5F5F4] leading-none"
+            />
           </div>
         ))}
       </div>
 
-      <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-4">
-        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-3">{t("promptVsCompletion")}</h3>
+      <div className="surface-card p-5">
+        <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4] mb-4">
+          {t("promptVsCompletion")}
+        </h2>
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data.timeline}>
-              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#252A38" : "#E4E4E7"} />
-              <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#71717A" }} />
-              <YAxis tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#71717A" }} />
+              <CartesianGrid
+                vertical={false}
+                stroke={isDark ? "rgba(255,255,255,0.06)" : "#EFEFEA"}
+              />
+              <XAxis
+                dataKey="bucket"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fontSize: 11, fill: isDark ? "#71717A" : "#8A8A84", fontFamily: "Geist Mono" }}
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                width={48}
+                tick={{ fontSize: 11, fill: isDark ? "#71717A" : "#8A8A84", fontFamily: "Geist Mono" }}
+              />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: isDark ? "#14161B" : "#FFFFFF",
-                  borderColor: isDark ? "#2E3444" : "#E4E4E7",
-                  borderRadius: "0.75rem",
+                  backgroundColor: isDark ? "#161619" : "#111111",
+                  borderColor: isDark ? "rgba(255,255,255,0.1)" : "#111111",
+                  color: "#F5F5F4",
+                  borderRadius: "0.5rem",
                   fontSize: "12px",
+                  fontFamily: "Geist Mono",
                 }}
+                itemStyle={{ color: "#F5F5F4" }}
+                labelStyle={{ color: "#A1A1AA" }}
               />
-              <Legend />
-              <Bar dataKey="prompt_tokens" stackId="tok" fill="#4E5BD6" name={t("promptTokens")} />
-              <Bar dataKey="completion_tokens" stackId="tok" fill="#16A34A" name={t("completionTokens")} />
+              <Legend wrapperStyle={{ fontSize: "12px" }} />
+              <Bar
+                dataKey="prompt_tokens"
+                stackId="tok"
+                fill={isDark ? "#E4E4E7" : "#18181B"}
+                name={t("promptTokens")}
+              />
+              <Bar
+                dataKey="completion_tokens"
+                stackId="tok"
+                fill={isDark ? "#2DD4BF" : "#0D9488"}
+                radius={[3, 3, 0, 0]}
+                name={t("completionTokens")}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Asymmetric 7 + 5 Split (Replaces 3-column equal grid) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] overflow-hidden">
-          <div className="px-4 py-3 border-b border-zinc-100 dark:border-[#252A38] flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+      {/* Asymmetric 7 + 5 Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 surface-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#EAEAE6] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
               {breakdownTab === "model" ? t("byModel") : t("byApiKey")}
             </span>
-            <div className="inline-flex rounded-lg bg-[#F1F3F6] dark:bg-[#1C202B] p-0.5 text-xs">
+            <div className="inline-flex rounded-lg bg-[#F5F5F3] dark:bg-[#161619] p-0.5 border border-[#EAEAE6] dark:border-white/[0.06] text-[12px]">
               <button
                 type="button"
                 onClick={() => setBreakdownTab("model")}
-                className={`px-2.5 py-1 rounded-md font-medium ${
-                  breakdownTab === "model" ? "bg-white dark:bg-[#151821] text-brand dark:text-[#8C98F8] shadow-sm" : "text-zinc-500"
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  breakdownTab === "model"
+                    ? "bg-white dark:bg-[#222226] text-[#111111] dark:text-[#F5F5F4] shadow-sm"
+                    : "text-[#787774] dark:text-[#8E8E95]"
                 }`}
               >
                 {t("byModel")}
@@ -139,8 +180,10 @@ export const UsagePage: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
               <button
                 type="button"
                 onClick={() => setBreakdownTab("key")}
-                className={`px-2.5 py-1 rounded-md font-medium ${
-                  breakdownTab === "key" ? "bg-white dark:bg-[#151821] text-brand dark:text-[#8C98F8] shadow-sm" : "text-zinc-500"
+                className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                  breakdownTab === "key"
+                    ? "bg-white dark:bg-[#222226] text-[#111111] dark:text-[#F5F5F4] shadow-sm"
+                    : "text-[#787774] dark:text-[#8E8E95]"
                 }`}
               >
                 {t("byApiKey")}
@@ -148,24 +191,32 @@ export const UsagePage: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F1F3F6] dark:bg-[#1C202B] text-zinc-500 uppercase">
+            <table className="w-full text-left text-[12px]">
+              <thead className="table-head">
                 <tr>
-                  <th className="px-4 py-2.5">{breakdownTab === "model" ? t("model") : t("apiKeyAlias")}</th>
-                  <th className="px-4 py-2.5">{t("calls")}</th>
-                  <th className="px-4 py-2.5">{t("promptTokens")}</th>
-                  <th className="px-4 py-2.5">{t("completionTokens")}</th>
-                  <th className="px-4 py-2.5">{t("tokens")}</th>
+                  <th className="px-5 py-2.5 font-medium">
+                    {breakdownTab === "model" ? t("model") : t("apiKeyAlias")}
+                  </th>
+                  <th className="px-4 py-2.5 font-medium">{t("calls")}</th>
+                  <th className="px-4 py-2.5 font-medium">{t("promptTokens")}</th>
+                  <th className="px-4 py-2.5 font-medium">{t("completionTokens")}</th>
+                  <th className="px-5 py-2.5 font-medium text-right">{t("tokens")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-[#252A38] font-mono tabular-nums">
+              <tbody className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06] font-mono tabular-nums">
                 {activeRows.map((r) => (
-                  <tr key={r.name}>
-                    <td className="px-4 py-2.5 font-sans font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[200px]">{r.name}</td>
-                    <td className="px-4 py-2.5">{r.calls}</td>
-                    <td className="px-4 py-2.5">{r.prompt_tokens.toLocaleString()}</td>
-                    <td className="px-4 py-2.5">{r.completion_tokens.toLocaleString()}</td>
-                    <td className="px-4 py-2.5 font-semibold">{r.total_tokens.toLocaleString()}</td>
+                  <tr key={r.name} className="hover:bg-[#FAFAFA] dark:hover:bg-white/[0.02]">
+                    <td className="px-5 py-3 font-sans font-medium text-[#111111] dark:text-[#F5F5F4] truncate max-w-[200px]">
+                      {r.name}
+                    </td>
+                    <td className="px-4 py-3">{r.calls}</td>
+                    <td className="px-4 py-3 text-[#575753] dark:text-[#A1A1AA]">
+                      {r.prompt_tokens.toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-[#0D9488] dark:text-[#2DD4BF]">
+                      {r.completion_tokens.toLocaleString()}
+                    </td>
+                    <td className="px-5 py-3 font-semibold text-right">{r.total_tokens.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
@@ -173,25 +224,27 @@ export const UsagePage: React.FC<{ theme: ThemeMode }> = ({ theme }) => {
           </div>
         </div>
 
-        <div className="lg:col-span-5 bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] overflow-hidden">
-          <div className="px-4 py-3 border-b border-zinc-100 dark:border-[#252A38] text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+        <div className="lg:col-span-5 surface-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-[#EAEAE6] dark:border-white/[0.06] text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
             {t("byMachine")}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F1F3F6] dark:bg-[#1C202B] text-zinc-500 uppercase">
+            <table className="w-full text-left text-[12px]">
+              <thead className="table-head">
                 <tr>
-                  <th className="px-4 py-2.5">{t("machine")}</th>
-                  <th className="px-4 py-2.5">{t("calls")}</th>
-                  <th className="px-4 py-2.5">{t("tokens")}</th>
+                  <th className="px-5 py-2.5 font-medium">{t("machine")}</th>
+                  <th className="px-4 py-2.5 font-medium">{t("calls")}</th>
+                  <th className="px-5 py-2.5 font-medium text-right">{t("tokens")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-[#252A38] font-mono tabular-nums">
+              <tbody className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06] font-mono tabular-nums">
                 {data.by_machine.map((r) => (
-                  <tr key={r.name}>
-                    <td className="px-4 py-2.5 font-sans font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[160px]">{r.name}</td>
-                    <td className="px-4 py-2.5">{r.calls}</td>
-                    <td className="px-4 py-2.5">{r.total_tokens.toLocaleString()}</td>
+                  <tr key={r.name} className="hover:bg-[#FAFAFA] dark:hover:bg-white/[0.02]">
+                    <td className="px-5 py-3 font-sans font-medium text-[#111111] dark:text-[#F5F5F4] truncate max-w-[160px]">
+                      {r.name}
+                    </td>
+                    <td className="px-4 py-3">{r.calls}</td>
+                    <td className="px-5 py-3 font-semibold text-right">{r.total_tokens.toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>

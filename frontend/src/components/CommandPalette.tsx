@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Cpu, GitFork, Globe, Moon, Search, Server, Sun, X } from "lucide-react";
+import { ArrowRight, Cpu, GitFork, Globe, type LucideIcon, Moon, Search, Server, Sun, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { LiveSnapshot, NavPageId } from "../types";
+import { Portal } from "./Portal";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -17,7 +18,7 @@ interface CmdItem {
   group: string;
   label: string;
   hint?: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: LucideIcon;
   run: () => void;
 }
 
@@ -151,72 +152,100 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-zinc-950/60 backdrop-blur-[2px] p-4"
-      onClick={onClose}
-    >
+    <Portal>
       <div
-        className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#151821] border border-zinc-200 dark:border-[#252A38] shadow-2xl overflow-hidden cascade-in"
+        className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-black/45 dark:bg-black/70 backdrop-blur-[2px] p-4"
+        onClick={onClose}
+      >
+      <div
+        className="bezel-shell w-full max-w-lg shadow-2xl cascade-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-zinc-200 dark:border-[#252A38]">
-          <Search className="w-4 h-4 text-zinc-400 shrink-0" />
-          <input
-            type="text"
-            autoFocus
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setSelectedIdx(0);
-            }}
-            placeholder={t("cmdPlaceholder")}
-            className="flex-1 bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <div className="bezel-core overflow-hidden">
+          <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[#EAEAE6] dark:border-white/[0.06]">
+            <Search className="w-4 h-4 text-[#8A8A84] dark:text-[#6E6E77] shrink-0" strokeWidth={1.6} />
+            <input
+              type="text"
+              autoFocus
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSelectedIdx(0);
+              }}
+              placeholder={t("cmdPlaceholder")}
+              className="flex-1 bg-transparent text-[13px] text-[#111111] dark:text-[#F5F5F4] placeholder:text-[#8A8A84] dark:placeholder:text-[#6E6E77] focus:outline-none"
+            />
+            <kbd className="hidden sm:inline-block kbd-chip">ESC</kbd>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("close")}
+              className="p-1 rounded-md text-[#8A8A84] hover:text-[#111111] dark:hover:text-[#F5F5F4]"
+            >
+              <X className="w-4 h-4" strokeWidth={1.6} />
+            </button>
+          </div>
 
-        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-          {items.length === 0 ? (
-            <div className="py-8 text-center text-xs text-zinc-400">{t("cmdNoMatch")}</div>
-          ) : (
-            items.map((item, idx) => {
-              const Icon = item.icon;
-              const active = idx === selectedIdx;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onMouseEnter={() => setSelectedIdx(idx)}
-                  onClick={item.run}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-xs transition-colors min-h-[44px] sm:min-h-0 ${
-                    active
-                      ? "bg-brand-soft dark:bg-[#4E5BD6]/20 text-brand dark:text-[#A5B4FC]"
-                      : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-[#1C202B]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0 opacity-75" />
-                    <div className="min-w-0">
-                      <div className="font-medium truncate">{item.label}</div>
-                      <div className="text-[10.5px] text-zinc-400">{item.group}</div>
+          <div className="max-h-80 overflow-y-auto p-1.5 space-y-0.5">
+            {items.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#8A8A84] dark:text-[#6E6E77]">
+                {t("cmdNoMatch")}
+              </div>
+            ) : (
+              items.map((item, idx) => {
+                const Icon = item.icon;
+                const active = idx === selectedIdx;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onMouseEnter={() => setSelectedIdx(idx)}
+                    onClick={item.run}
+                    className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left text-xs transition-colors min-h-[44px] sm:min-h-0 ${
+                      active
+                        ? "bg-[#F2F2EF] dark:bg-white/[0.08] text-[#111111] dark:text-white"
+                        : "text-[#575753] dark:text-[#A1A1AA] hover:bg-[#F7F7F5] dark:hover:bg-white/[0.04]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        strokeWidth={1.6}
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? "text-[#111111] dark:text-[#F5F5F4]" : "text-[#8A8A84] dark:text-[#6E6E77]"
+                        }`}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{item.label}</div>
+                        <div className="text-[10.5px] text-[#8A8A84] dark:text-[#6E6E77]">{item.group}</div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0 font-mono text-[11px] text-zinc-400">
-                    {item.hint && <span>{item.hint}</span>}
-                    {active && <ArrowRight className="w-3.5 h-3.5" />}
-                  </div>
-                </button>
-              );
-            })
-          )}
+                    <div className="flex items-center gap-1.5 shrink-0 font-mono text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">
+                      {item.hint && <span>{item.hint}</span>}
+                      {active && <ArrowRight className="w-3.5 h-3.5 text-[#111111] dark:text-[#F5F5F4]" strokeWidth={1.6} />}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          <div className="px-3.5 py-2 border-t border-[#EAEAE6] dark:border-white/[0.06] bg-[#FAFAFA] dark:bg-white/[0.02] flex items-center justify-between text-[10.5px] text-[#8A8A84] dark:text-[#6E6E77]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="kbd-chip">↑↓</kbd> {t("cmdNavigate")}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="kbd-chip">↵</kbd> {t("cmdOpen")}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="kbd-chip">ESC</kbd> {t("cmdClose")}
+              </span>
+            </div>
+            <span className="font-mono">{items.length}</span>
+          </div>
         </div>
       </div>
     </div>
+    </Portal>
   );
 };

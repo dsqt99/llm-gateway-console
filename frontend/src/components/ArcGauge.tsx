@@ -14,7 +14,7 @@ export const ArcGauge: React.FC<ArcGaugeProps> = ({
   size = 112,
 }) => {
   const clamped = Math.max(0, Math.min(100, percent));
-  const stroke = 9;
+  const stroke = 6;
   const r = (size - stroke) / 2;
   const cx = size / 2;
   const cy = size / 2;
@@ -22,7 +22,7 @@ export const ArcGauge: React.FC<ArcGaugeProps> = ({
   const dashOffset = halfCircumference * (1 - clamped / 100);
 
   const toneColor =
-    clamped >= 90 ? "#E11D48" : clamped >= 75 ? "#D97706" : "#16A34A";
+    clamped >= 90 ? "#E11D48" : clamped >= 75 ? "#D97706" : "#10B981";
 
   return (
     <div className="flex flex-col items-center">
@@ -31,7 +31,7 @@ export const ArcGauge: React.FC<ArcGaugeProps> = ({
           <path
             d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
             fill="none"
-            className="stroke-zinc-200 dark:stroke-[#252A38]"
+            className="stroke-[#EAEAE6] dark:stroke-white/[0.08]"
             strokeWidth={stroke}
             strokeLinecap="round"
           />
@@ -43,17 +43,29 @@ export const ArcGauge: React.FC<ArcGaugeProps> = ({
             strokeLinecap="round"
             strokeDasharray={halfCircumference}
             strokeDashoffset={dashOffset}
-            style={{ transition: "stroke-dashoffset 400ms cubic-bezier(0.22, 1, 0.36, 1)" }}
+            style={{ transition: "stroke-dashoffset 450ms cubic-bezier(0.16, 1, 0.3, 1)" }}
           />
         </svg>
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center leading-tight">
-          <span className="font-mono tabular-nums text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">
+          <span
+            className={`font-mono tabular-nums font-medium tracking-[-0.03em] text-[#111111] dark:text-[#F5F5F4] ${
+              size >= 120 ? "text-[22px]" : "text-[16px]"
+            }`}
+          >
             {clamped.toFixed(0)}%
           </span>
         </div>
       </div>
-      {label && <div className="text-[11px] font-medium text-zinc-700 dark:text-zinc-300 mt-1">{label}</div>}
-      {sublabel && <div className="text-[10.5px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">{sublabel}</div>}
+      {label && (
+        <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A84] dark:text-[#6E6E77] mt-1.5 text-center">
+          {label}
+        </div>
+      )}
+      {sublabel && (
+        <div className="text-[11px] font-mono tabular-nums text-[#575753] dark:text-[#A1A1AA] mt-0.5 text-center">
+          {sublabel}
+        </div>
+      )}
     </div>
   );
 };

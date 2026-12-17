@@ -1370,10 +1370,11 @@ async def update_api_key(
         row = conn.execute("SELECT * FROM api_keys WHERE id = ?", (key_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="API key not found.")
+        fields_set = payload.model_fields_set
         active_val = (1 if payload.active else 0) if payload.active is not None else row["active"]
         allowed_val = json.dumps(payload.allowed_models) if payload.allowed_models is not None else row["allowed_models_json"]
-        rpm_val = payload.rpm_limit if payload.rpm_limit is not None else row["rpm_limit"]
-        tpm_val = payload.tpm_limit if payload.tpm_limit is not None else row["tpm_limit"]
+        rpm_val = payload.rpm_limit if "rpm_limit" in fields_set else row["rpm_limit"]
+        tpm_val = payload.tpm_limit if "tpm_limit" in fields_set else row["tpm_limit"]
         conn.execute(
             "UPDATE api_keys SET active = ?, allowed_models_json = ?, rpm_limit = ?, tpm_limit = ? WHERE id = ?",
             (active_val, allowed_val, rpm_val, tpm_val, key_id),

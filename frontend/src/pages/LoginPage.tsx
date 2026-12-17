@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { ArrowRight, Moon, Sun } from "lucide-react";
 import { apiFetch, setCsrfToken } from "../api/client";
+import { BrandMark } from "../components/BrandMark";
 import { ThemeMode, useI18n } from "../i18n";
 import { AuthUser } from "../types";
 
@@ -34,77 +35,109 @@ export const LoginPage: React.FC<{
   };
 
   return (
-    <div className="min-h-[100dvh] bg-rail flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-sm bg-white dark:bg-[#151821] rounded-2xl shadow-2xl border border-zinc-200 dark:border-[#252A38] p-6 space-y-5 cascade-in">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-rail flex items-center justify-center shrink-0">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                <circle cx="5" cy="7" r="2.2" fill="#94A3B8" />
-                <circle cx="5" cy="17" r="2.2" fill="#818CF8" />
-                <circle cx="19" cy="12" r="2.5" fill="#4E5BD6" />
-                <path d="M7.2 7.5C11.5 7.5 12.5 12 16.5 12M7.2 16.5C11.5 16.5 12.5 12 16.5 12" stroke="#4E5BD6" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+    <div className="relative min-h-[100dvh] bg-[#FAFAFA] dark:bg-[#0A0A0B] dot-grid-canvas flex flex-col items-center justify-center p-4 overflow-hidden">
+      {/* Subtle fixed ambient highlight */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(17,17,17,0.04),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.045),transparent_55%)]"
+      />
+
+      {/* Minimalist top-right controls */}
+      <div className="fixed top-4 right-4 z-10 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={toggleLocale}
+          className="btn-secondary px-2.5 h-8 font-mono text-[11px]"
+        >
+          {locale.toUpperCase()}
+        </button>
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="btn-secondary w-8 h-8"
+          aria-label="Toggle theme"
+        >
+          {theme === "dark" ? (
+            <Sun className="w-3.5 h-3.5" strokeWidth={1.6} />
+          ) : (
+            <Moon className="w-3.5 h-3.5" strokeWidth={1.6} />
+          )}
+        </button>
+      </div>
+
+      <div className="relative z-10 w-full max-w-[388px] bezel-shell shadow-xl cascade-in">
+        <div className="bezel-core p-7 space-y-6">
+          <div className="space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-[#F4F4F2] dark:bg-[#161619] border border-[#E4E4E0] dark:border-white/[0.09] text-[#111111] dark:text-[#F5F5F4] flex items-center justify-center">
+              <BrandMark size={20} />
             </div>
-            <div className="min-w-0">
-              <h1 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 truncate">{t("loginTitle")}</h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{t("loginSubtitle")}</p>
+            <div>
+              <h1 className="text-[20px] font-semibold tracking-[-0.03em] leading-tight text-[#111111] dark:text-[#F5F5F4]">
+                {t("loginTitle")}
+              </h1>
+              <p className="text-[12.5px] text-[#575753] dark:text-[#A1A1AA] mt-1">
+                {t("loginSubtitle")}
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+
+          <form onSubmit={handleSubmit} className="space-y-4 text-[13px]">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="login-username"
+                className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA]"
+              >
+                {t("username")}
+              </label>
+              <input
+                id="login-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+                autoFocus
+                className="input-field"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="login-password"
+                className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA]"
+              >
+                {t("password")}
+              </label>
+              <input
+                id="login-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="input-field"
+              />
+            </div>
+
+            {error && (
+              <div className="p-2.5 rounded-lg bg-[#FFF1F2] dark:bg-rose-500/10 border border-[#FECDD3] dark:border-rose-500/25 text-[12px] text-[#BE123C] dark:text-rose-300">
+                {error}
+              </div>
+            )}
+
             <button
-              type="button"
-              onClick={onToggleTheme}
-              className="p-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] text-zinc-600 dark:text-zinc-300"
-              aria-label="Toggle theme"
+              type="submit"
+              disabled={loading}
+              className="btn-primary w-full py-2.5 min-h-[44px] text-[13px]"
             >
-              {theme === "dark" ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-brand" />}
+              <span>{loading ? t("signingIn") : t("signIn")}</span>
+              {!loading && <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.6} />}
             </button>
-            <button
-              type="button"
-              onClick={toggleLocale}
-              className="px-2 py-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042] font-mono text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
-            >
-              {locale.toUpperCase()}
-            </button>
+          </form>
+
+          <div className="pt-3 border-t border-[#EAEAE6] dark:border-white/[0.06] flex items-center justify-between text-[11px] font-mono text-[#8A8A84] dark:text-[#6E6E77]">
+            <span>Router Gateway</span>
+            <span>HttpOnly · CSRF</span>
           </div>
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5 text-sm">
-          <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("username")}</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              autoFocus
-              className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("password")}</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand"
-            />
-          </div>
-          {error && (
-            <div className="p-2.5 rounded-lg bg-[#FFF1F2] dark:bg-rose-950/40 border border-[#FECDD3] dark:border-rose-800/60 text-xs text-[#BE123C] dark:text-rose-300">
-              {error}
-            </div>
-          )}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-2.5 rounded-lg bg-brand hover:bg-brand-hover text-white font-medium disabled:opacity-50 min-h-[44px]"
-          >
-            {loading ? t("signingIn") : t("signIn")}
-          </button>
-        </form>
       </div>
     </div>
   );

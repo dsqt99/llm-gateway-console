@@ -5,36 +5,37 @@
 @layer base {
   html {
     color-scheme: light;
+    scroll-behavior: smooth;
     scrollbar-width: thin;
-    scrollbar-color: rgba(113, 113, 122, 0.25) transparent;
+    scrollbar-color: rgba(17, 17, 17, 0.16) transparent;
   }
 
   html.dark {
     color-scheme: dark;
-    scrollbar-color: rgba(148, 163, 184, 0.18) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
   }
 
   html,
   body {
     font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    background-color: #f7f8fa;
-    color: #18181b;
+    background-color: #fafafa;
+    color: #111111;
   }
 
   html.dark,
   html.dark body {
-    background-color: #0e1015;
-    color: #f4f4f5;
+    background-color: #0a0a0b;
+    color: #f5f5f4;
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(113, 113, 122, 0.25) transparent;
+    scrollbar-color: rgba(17, 17, 17, 0.16) transparent;
   }
 
   html.dark * {
-    scrollbar-color: rgba(148, 163, 184, 0.18) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
   }
 
   ::-webkit-scrollbar {
@@ -51,21 +52,64 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: rgba(113, 113, 122, 0.26);
+    background-color: rgba(17, 17, 17, 0.16);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(113, 113, 122, 0.44);
+    background-color: rgba(17, 17, 17, 0.32);
   }
 
   html.dark ::-webkit-scrollbar-thumb {
-    background-color: rgba(148, 163, 184, 0.18);
+    background-color: rgba(255, 255, 255, 0.14);
   }
 
   html.dark ::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(148, 163, 184, 0.34);
+    background-color: rgba(255, 255, 255, 0.28);
   }
+}
+
+@layer components {
+  .surface-card {
+    @apply bg-white dark:bg-[#111113] rounded-xl border border-[#EAEAE6] dark:border-white/[0.07] shadow-[0_1px_2px_rgba(17,17,17,0.03)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)];
+  }
+
+  .bezel-shell {
+    @apply p-1.5 rounded-[18px] bg-[#F2F2EF]/80 dark:bg-white/[0.03] border border-[#E5E5E0] dark:border-white/[0.08];
+  }
+
+  .bezel-core {
+    @apply rounded-[12px] bg-white dark:bg-[#111113] border border-[#EAEAE6] dark:border-white/[0.07] shadow-[0_1px_3px_rgba(17,17,17,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)];
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#111111] hover:bg-[#27272A] text-white dark:bg-[#F5F5F4] dark:hover:bg-white dark:text-[#0A0A0B] font-medium transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] disabled:opacity-50;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-white dark:bg-[#161619] border border-[#E4E4E0] dark:border-white/[0.09] text-[#111111] dark:text-[#F5F5F4] hover:bg-[#F5F5F3] dark:hover:bg-[#1D1D21] font-medium transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] disabled:opacity-50;
+  }
+
+  .input-field {
+    @apply w-full px-3 py-2 rounded-lg border border-[#E4E4E0] dark:border-white/[0.09] bg-white dark:bg-[#161619] text-[#111111] dark:text-[#F5F5F4] placeholder:text-[#8A8A84] dark:placeholder:text-[#6E6E77] focus:outline-none focus:ring-2 focus:ring-[#111111]/15 dark:focus:ring-white/15 focus:border-[#111111] dark:focus:border-zinc-400 transition-colors;
+  }
+
+  .kbd-chip {
+    @apply font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#F5F5F3] dark:bg-[#1A1A1E] border border-[#E4E4E0] dark:border-white/[0.1] text-[#6B6B66] dark:text-[#9898A0];
+  }
+
+  .table-head {
+    @apply bg-[#FAFAFA] dark:bg-white/[0.02] text-[#787774] dark:text-[#71717A] text-[10.5px] font-medium uppercase tracking-[0.08em] border-b border-[#EAEAE6] dark:border-white/[0.06];
+  }
+}
+
+.dot-grid-canvas {
+  background-image: radial-gradient(rgba(17, 17, 17, 0.11) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+html.dark .dot-grid-canvas {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
 }
 
 .scrollbar-rail {
@@ -74,6 +118,10 @@
 
 .scrollbar-rail:hover {
   scrollbar-width: thin;
+  scrollbar-color: rgba(17, 17, 17, 0.14) transparent;
+}
+
+html.dark .scrollbar-rail:hover {
   scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
 }
 
@@ -91,11 +139,11 @@
 }
 
 .scrollbar-rail:hover::-webkit-scrollbar-thumb {
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(17, 17, 17, 0.14);
 }
 
-.scrollbar-rail:hover::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(255, 255, 255, 0.26);
+html.dark .scrollbar-rail:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
 }
 
 .tabular-nums {
@@ -109,13 +157,13 @@
     transform: scale(1);
   }
   50% {
-    opacity: 0.45;
-    transform: scale(0.88);
+    opacity: 0.4;
+    transform: scale(0.86);
   }
 }
 
 .live-dot {
-  animation: pulse-soft 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: pulse-soft 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 @keyframes shimmer-slide {
@@ -137,12 +185,12 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.48), transparent);
-  animation: shimmer-slide 1.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: shimmer-slide 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 html.dark .shimmer-skeleton::after {
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.06), transparent);
 }
 
 @keyframes cascade-enter {
@@ -152,12 +200,12 @@ html.dark .shimmer-skeleton::after {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .cascade-in {
-  animation: cascade-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cascade-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes odometer-tick {
@@ -172,7 +220,7 @@ html.dark .shimmer-skeleton::after {
 }
 
 .odometer-pop {
-  animation: odometer-tick 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: odometer-tick 240ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes ribbon-flow {
@@ -206,7 +254,7 @@ html.dark .shimmer-skeleton::after {
 }
 
 .drawer-slide-in {
-  animation: drawer-slide-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: drawer-slide-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes tooltip-pop {
@@ -221,7 +269,7 @@ html.dark .shimmer-skeleton::after {
 }
 
 .tooltip-pop {
-  animation: tooltip-pop 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tooltip-pop 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes slot-breathe {
@@ -237,7 +285,7 @@ html.dark .shimmer-skeleton::after {
 }
 
 .slot-breathe {
-  animation: slot-breathe 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: slot-breathe 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

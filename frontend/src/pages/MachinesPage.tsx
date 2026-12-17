@@ -1,13 +1,20 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, Plus, Power, RotateCw, Trash2 } from "lucide-react";
+import { Activity, Plus, Power, RotateCw, Trash2, X } from "lucide-react";
 import { apiFetch } from "../api/client";
 import { ArcGauge } from "../components/ArcGauge";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { Portal } from "../components/Portal";
 import { CardSkeleton, KpiStripSkeleton } from "../components/Skeleton";
 import { Sparkline } from "../components/Sparkline";
 import { StatusBadge } from "../components/StatusBadge";
 import { useI18n } from "../i18n";
 import { AuthUser, GpuInfo, MachineRecord } from "../types";
+
+function vramBarColor(pct: number): string {
+  if (pct >= 90) return "bg-[#E11D48]";
+  if (pct >= 75) return "bg-[#D97706]";
+  return "bg-[#10B981]";
+}
 
 export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const { t } = useI18n();
@@ -19,7 +26,7 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const [host, setHost] = useState("http://192.168.1.50:8000");
   const [mType, setMType] = useState("vllm");
   const [maxSlots, setMaxSlots] = useState(16);
-  const [color, setColor] = useState("#4E5BD6");
+  const [color, setColor] = useState("#0D9488");
   const [notes, setNotes] = useState("");
   const [probeMsg, setProbeMsg] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ machine: MachineRecord; action: "start" | "stop" | "restart" } | null>(null);
@@ -46,6 +53,15 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
     const timer = setInterval(() => load().catch(() => {}), 4000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalOpen]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,9 +97,9 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
 
   if (!loadedOnce) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <KpiStripSkeleton count={4} />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <CardSkeleton heightClass="h-44" />
           <CardSkeleton heightClass="h-44" />
         </div>
@@ -92,52 +108,72 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   }
 
   return (
-    <div className="space-y-4 cascade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 cascade-in">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(1.1875rem,1.5vw,1.375rem)] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-[clamp(1.375rem,2vw,1.625rem)] font-semibold text-[#111111] dark:text-[#F5F5F4] tracking-[-0.03em] leading-[1.15]">
             {t("machinesTitle")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{t("machinesSubtitle")}</p>
+          <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA] mt-1 max-w-[65ch]">
+            {t("machinesSubtitle")}
+          </p>
         </div>
         {canEdit && (
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-medium transition-transform active:scale-[0.98]"
+            className="btn-primary px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[12.5px]"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.6} />
             {t("addRemoteMachine")}
           </button>
         )}
       </div>
 
       {probeMsg && (
-        <div className="p-3 rounded-xl bg-[#14161B] text-white border border-[#2E3444] text-xs flex justify-between items-center gap-3">
+        <div className="p-3.5 rounded-xl bg-[#111111] dark:bg-[#161619] text-[#F5F5F4] border border-white/[0.1] text-[12px] flex justify-between items-center gap-3">
           <span className="font-mono break-all">{probeMsg}</span>
-          <button type="button" onClick={() => setProbeMsg(null)} className="text-zinc-300 hover:text-white underline shrink-0">
+          <button
+            type="button"
+            onClick={() => setProbeMsg(null)}
+            className="text-zinc-300 hover:text-white underline shrink-0"
+          >
             {t("close")}
           </button>
         </div>
       )}
 
-      {/* GPU Rack Summary Strip */}
+      {/* Unified 4-GPU Hairline Telemetry Strip */}
       {gpus.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="surface-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#EAEAE6] dark:divide-white/[0.06] overflow-hidden">
           {gpus.map((g) => (
-            <div key={g.index} className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-3.5 space-y-2">
-              <div className="flex justify-between text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                <span className="truncate">GPU {g.index} · {(g.name || "GPU").replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}</span>
-                <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums shrink-0">{g.temperature_c}°C · {g.power_draw_w}W</span>
+            <div key={g.index} className="p-4 space-y-2.5">
+              <div className="flex justify-between items-center text-[12px] font-medium text-[#111111] dark:text-[#F5F5F4]">
+                <span className="truncate">
+                  GPU {g.index} · {(g.name || "GPU").replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}
+                </span>
+                <span className="font-mono text-[11px] text-[#575753] dark:text-[#A1A1AA] tabular-nums shrink-0">
+                  {g.temperature_c}°C · {g.power_draw_w}W
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 h-2 bg-[#F1F3F6] dark:bg-[#1C202B] rounded-full overflow-hidden">
-                  <div className="h-full bg-[#16A34A] rounded-full transition-all" style={{ width: `${g.memory_percent}%` }} />
+              <div className="flex items-center gap-2.5">
+                <div className="flex-1 h-1.5 bg-[#EAEAE6] dark:bg-white/[0.08] rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${vramBarColor(g.memory_percent)}`}
+                    style={{ width: `${Math.min(100, g.memory_percent)}%` }}
+                  />
                 </div>
-                <Sparkline values={gpuHistRef.current[g.index] || [g.memory_percent]} color="#16A34A" height={18} className="w-14" />
+                <Sparkline
+                  values={gpuHistRef.current[g.index] || [g.memory_percent]}
+                  color={g.memory_percent >= 90 ? "#E11D48" : g.memory_percent >= 75 ? "#D97706" : "#10B981"}
+                  height={18}
+                  className="w-12"
+                />
               </div>
-              <div className="flex justify-between font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                <span>{(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB</span>
+              <div className="flex justify-between font-mono text-[11px] text-[#8A8A84] dark:text-[#6E6E77] tabular-nums">
+                <span>
+                  {(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB
+                </span>
                 <span>{g.utilization_percent}% util</span>
               </div>
             </div>
@@ -146,20 +182,26 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
       )}
 
       {/* Machines Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {machines.map((m) => {
           const slotsToRender = Math.min(20, Math.max(4, m.max_slots));
           return (
-            <div key={m.id} className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-4 space-y-3">
+            <div key={m.id} className="surface-card p-5 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{m.name}</h3>
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+                    <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4] truncate">
+                      {m.name}
+                    </h3>
                     <StatusBadge status={m.status} />
                   </div>
-                  <div className="text-xs font-mono text-zinc-400 mt-0.5 truncate">{m.host}</div>
-                  {m.notes && <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{m.notes}</div>}
+                  <div className="text-[11.5px] font-mono text-[#8A8A84] dark:text-[#6E6E77] mt-1 truncate">
+                    {m.host}
+                  </div>
+                  {m.notes && (
+                    <div className="text-[12px] text-[#575753] dark:text-[#A1A1AA] mt-0.5">{m.notes}</div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -167,9 +209,9 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                     type="button"
                     onClick={() => handleProbe(m)}
                     title="Probe /health & /v1/models"
-                    className="p-2 sm:p-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#1C202B]"
+                    className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
                   >
-                    <Activity className="w-3.5 h-3.5" />
+                    <Activity className="w-3.5 h-3.5" strokeWidth={1.6} />
                   </button>
                   {canEdit && m.docker_container && (
                     <>
@@ -177,17 +219,22 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                         type="button"
                         onClick={() => setConfirmAction({ machine: m, action: "restart" })}
                         title={`Restart ${m.docker_container}`}
-                        className="p-2 sm:p-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#1C202B]"
+                        className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
                       >
-                        <RotateCw className="w-3.5 h-3.5" />
+                        <RotateCw className="w-3.5 h-3.5" strokeWidth={1.6} />
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmAction({ machine: m, action: m.status === "Offline" ? "start" : "stop" })}
+                        onClick={() =>
+                          setConfirmAction({
+                            machine: m,
+                            action: m.status === "Offline" ? "start" : "stop",
+                          })
+                        }
                         title={m.status === "Offline" ? "Start container" : "Stop container"}
-                        className="p-2 sm:p-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#1C202B]"
+                        className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
                       >
-                        <Power className="w-3.5 h-3.5" />
+                        <Power className="w-3.5 h-3.5" strokeWidth={1.6} />
                       </button>
                     </>
                   )}
@@ -195,39 +242,42 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                     <button
                       type="button"
                       onClick={() => setDelTarget(m)}
-                      className="p-2 sm:p-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042] text-zinc-400 hover:text-[#E11D48]"
+                      className="btn-secondary p-2 sm:p-1.5 text-[#8A8A84] hover:text-[#BE123C] dark:hover:text-rose-400 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#EAEAE6] dark:border-white/[0.06]">
+                <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-1">
                     {Array.from({ length: slotsToRender }).map((_, i) => (
                       <span
                         key={i}
-                        className={`w-2.5 h-2.5 rounded-[2px] ${
+                        className={`w-[9px] h-[9px] rounded-[2px] ${
                           i < m.busy_slots
-                            ? "bg-[#16A34A]"
-                            : "bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2E3444]"
+                            ? "bg-[#10B981]"
+                            : "bg-[#F5F5F3] dark:bg-[#161619] border border-[#E4E4E0] dark:border-white/[0.09]"
                         }`}
                       />
                     ))}
                   </div>
-                  <div className="text-xs font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+                  <div className="text-[11.5px] font-mono text-[#575753] dark:text-[#A1A1AA] tabular-nums">
                     {m.busy_slots}/{m.max_slots} {t("slots")} · {m.decode_tok_s} tok/s
                   </div>
                 </div>
-                <ArcGauge percent={m.kv_cache_pct} label="KV Cache" size={78} />
+                <ArcGauge percent={m.kv_cache_pct} label="KV Cache" size={80} />
               </div>
 
               {m.loaded_models.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5 pt-1">
                   {m.loaded_models.map((mn) => (
-                    <span key={mn} className="px-2 py-0.5 rounded-md bg-[#F1F3F6] dark:bg-[#1C202B] text-zinc-700 dark:text-zinc-300 font-mono text-[11px]">
+                    <span
+                      key={mn}
+                      className="px-2 py-0.5 rounded-md bg-[#F5F5F3] dark:bg-[#161619] border border-[#EAEAE6] dark:border-white/[0.07] text-[#575753] dark:text-[#A1A1AA] font-mono text-[11px]"
+                    >
                       {mn}
                     </span>
                   ))}
@@ -239,18 +289,46 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-[2px] p-4">
-          <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 cascade-in">
-            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-3">{t("addRemoteMachine")}</h3>
-            <form onSubmit={handleAdd} className="space-y-3 text-sm">
+        <Portal>
+          <div
+            onClick={() => setModalOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 dark:bg-black/70 backdrop-blur-[2px] p-4"
+          >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="surface-card max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl cascade-in"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[15px] font-semibold text-[#111111] dark:text-[#F5F5F4]">
+                {t("addRemoteMachine")}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="p-1 text-[#8A8A84] hover:text-[#111111] dark:hover:text-[#F5F5F4]"
+              >
+                <X className="w-4 h-4" strokeWidth={1.6} />
+              </button>
+            </div>
+            <form onSubmit={handleAdd} className="space-y-3.5 text-[13px]">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("machine")}</label>
-                  <input value={name} onChange={(e) => setName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" placeholder="h100-node-02" />
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    {t("machine")}
+                  </label>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    className="input-field"
+                    placeholder="h100-node-02"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Engine</label>
-                  <select value={mType} onChange={(e) => setMType(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]">
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    Engine
+                  </label>
+                  <select value={mType} onChange={(e) => setMType(e.target.value)} className="input-field">
                     <option value="vllm">vLLM</option>
                     <option value="sglang">SGLang</option>
                     <option value="ollama">Ollama</option>
@@ -259,30 +337,62 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Base URL</label>
-                <input value={host} onChange={(e) => setHost(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" />
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  Base URL
+                </label>
+                <input
+                  value={host}
+                  onChange={(e) => setHost(e.target.value)}
+                  required
+                  className="input-field font-mono text-xs"
+                />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Max Slots</label>
-                  <input type="number" value={maxSlots} onChange={(e) => setMaxSlots(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" />
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    Max Slots
+                  </label>
+                  <input
+                    type="number"
+                    value={maxSlots}
+                    onChange={(e) => setMaxSlots(Number(e.target.value))}
+                    className="input-field font-mono"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Color</label>
-                  <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="w-full h-10 p-1 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" />
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    Color
+                  </label>
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={(e) => setColor(e.target.value)}
+                    className="w-full h-10 p-1 rounded-lg border border-[#E4E4E0] dark:border-white/[0.09] bg-white dark:bg-[#161619]"
+                  />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Notes</label>
-                <input value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" />
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  Notes
+                </label>
+                <input value={notes} onChange={(e) => setNotes(e.target.value)} className="input-field" />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalOpen(false)} className="px-3.5 py-2 sm:py-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042]">{t("cancel")}</button>
-                <button type="submit" className="px-4 py-2 sm:py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-white font-medium">{t("save")}</button>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#EAEAE6] dark:border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="btn-secondary px-3.5 py-2 sm:py-1.5 text-[13px]"
+                >
+                  {t("cancel")}
+                </button>
+                <button type="submit" className="btn-primary px-4 py-2 sm:py-1.5 text-[13px]">
+                  {t("save")}
+                </button>
               </div>
             </form>
           </div>
         </div>
+        </Portal>
       )}
 
       <ConfirmModal

@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 18" />
   <img src="https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/LiteLLM-Proxy-4E5BD6?style=flat-square" alt="LiteLLM" />
+  <img src="https://img.shields.io/badge/LiteLLM-Proxy-0D9488?style=flat-square" alt="LiteLLM" />
   <img src="https://img.shields.io/badge/vLLM-Cluster-16A34A?style=flat-square" alt="vLLM" />
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
 </p>
@@ -60,9 +60,13 @@ Trong khi LiteLLM đảm nhiệm định tuyến và fallback tới các upstrea
     </td>
   </tr>
   <tr>
-    <td colspan="2">
+    <td width="50%">
       <strong>Phân tích hiệu năng &amp; độ trễ</strong><br />
       <img src="docs/screenshots/performance-dark.png" alt="Performance &amp; Latency Analytics" />
+    </td>
+    <td width="50%">
+      <strong>Quản lý Khóa API ảo (RPM / TPM / Model Scope)</strong><br />
+      <img src="docs/screenshots/api-keys-dark.png" alt="Virtual API Keys Management" />
     </td>
   </tr>
 </table>
@@ -88,12 +92,12 @@ Trong khi LiteLLM đảm nhiệm định tuyến và fallback tới các upstrea
 ### Bảng điều khiển quản trị LiteLLM
 - **Quản lý Upstreams & đồng bộ `litellm_config.yaml`:** Tự động khởi tạo máy chủ, upstream và luật định tuyến khi chạy lần đầu; cho phép thêm/xóa upstream, chỉnh năng lực (`vision`, `tools`, `reasoning`), giới hạn token và mức song song.
 - **Luật định tuyến (Routing Rules):** Hỗ trợ cấu hình `simple-shuffle`, `least-busy`, `latency-based-routing`, `usage-based-routing-v2`, và `primary-with-fallback`.
-- **Virtual API Keys:** Tạo và bật/tắt khóa API ảo kèm giới hạn RPM/TPM và phạm vi model được phép gọi.
-- **Đo hiệu năng & Kết nối SDK:** Chạy benchmark kiểm thử TTFT / `tok/s` và sao chép nhanh đoạn mã mẫu OpenAI SDK / `curl`.
+- **Virtual API Keys:** Tạo và chỉnh sửa khóa API ảo kèm trình chọn mô hình trực quan từ danh sách upstreams (`Tất cả mô hình *` hoặc chọn từng model/alias tùy chỉnh), thiết lập giới hạn **RPM & TPM** cùng preset nhanh và bật/tắt trạng thái khóa.
+- **Đo hiệu năng & Kết nối SDK:** Tự động chọn model `chat` đang `Healthy` từ danh sách upstreams để benchmark TTFT / `tok/s`, hiển thị chi tiết mã lỗi trực tiếp trên từng lần chạy, và sao chép nhanh đoạn mã mẫu OpenAI SDK / `curl`.
 
 ### Phân tích, Trải nghiệm & Bảo mật
 - **16 màn hình chức năng đầy đủ:** Tổng quan, Hiệu năng, Lưu lượng & Token, Bản đồ trực tiếp, Luật định tuyến, Lịch sử request, Upstreams, Máy chủ GPU, Đo hiệu năng, Khóa API, Kết nối SDK, Người dùng & Quyền, Nhật ký quản trị, Tài khoản và Cài đặt.
-- **Giao diện hiện đại & đa nền tảng:** Xây dựng bằng React + Tailwind CSS, dùng font self-hosted `Geist` & `Geist Mono`, hỗ trợ **Chế độ Sáng / Tối**, song ngữ **Tiếng Việt / English (`VI / EN`)**, và hộp tìm nhanh Command Palette `⌘K` / `Ctrl+K`.
+- **Giao diện Architectural Monochrome Minimalism:** Thiết kế tối giản hiện đại với hai chủ đề **Alabaster Studio (Sáng)** và **Obsidian Carbon (Tối)**, sidebar phân nhóm 4 khu vực, thanh tiện ích Top Bar cố định, nền lưới điểm dot-grid cho Live Map, modal/drawer dùng React Portal chống tràn khung, font self-hosted `Geist` & `Geist Mono`, song ngữ **Tiếng Việt / English (`VI / EN`)**, và hộp tìm nhanh Command Palette `⌘K` / `Ctrl+K`.
 - **Bảo mật mặc định:** Lưu trữ bằng SQLite WAL (không cần cài thêm database ngoài), phân quyền RBAC (`Người dùng & Quyền`), `Nhật ký quản trị`, session cookie `HttpOnly` / `SameSite` (tự động nâng cấp tiền tố `__Host-` khi bật `COOKIE_SECURE=true`), xác thực `X-CSRF-Token`, giới hạn tần suất (rate limit) và chính sách CSP nghiêm ngặt (`default-src 'self'`).
 
 ---
@@ -308,7 +312,7 @@ llm-gateway-console/
 │   ├── public/              # Bộ favicon SVG/ICO/PNG & web manifest
 │   ├── src/
 │   │   ├── api/client.ts    # REST & WebSocket client có tự động gắn CSRF
-│   │   ├── components/      # Sidebar, CommandPalette, Sparkline, StatusBadge, ...
+│   │   ├── components/      # Sidebar, BrandMark, Portal, CommandPalette, Sparkline, ...
 │   │   ├── pages/           # 16 trang giao diện quản trị
 │   │   ├── i18n.tsx         # Bộ từ điển VI / EN & Dark/Light theme context
 │   │   ├── types.ts         # Định nghĩa kiểu dữ liệu telemetry & API

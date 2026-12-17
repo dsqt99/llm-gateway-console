@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Play, X } from "lucide-react";
 import { apiFetch } from "../api/client";
 import { OdometerNumber } from "../components/OdometerNumber";
+import { Portal } from "../components/Portal";
 import { CardSkeleton } from "../components/Skeleton";
 import { StatusBadge } from "../components/StatusBadge";
-import { useI18n } from "../i18n";
+import { ThemeMode, useI18n } from "../i18n";
 import { AuthUser, LiveLink, LiveMachineNode, LiveSnapshot } from "../types";
 
 interface LiveMapPageProps {
@@ -13,6 +14,7 @@ interface LiveMapPageProps {
   onWindowChange: (w: "now" | "15m") => void;
   onRefresh: () => void;
   user: AuthUser;
+  theme?: ThemeMode;
 }
 
 type SelectedDetail =
@@ -47,13 +49,16 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
   onWindowChange,
   onRefresh,
   user,
+  theme = "light",
 }) => {
   const { t } = useI18n();
+  const isDark = theme === "dark";
   const [showIdle, setShowIdle] = useState(false);
   const [showOffline, setShowOffline] = useState(false);
   const [hoveredLink, setHoveredLink] = useState<{ link: LiveLink; kind: "km" | "mm"; x: number; y: number } | null>(null);
   const [hoveredNode, setHoveredNode] = useState<{ kind: "key" | "model" | "machine"; name: string } | null>(null);
   const [hoveredBucketIdx, setHoveredBucketIdx] = useState<number | null>(null);
+  const [hoveredLegendMachine, setHoveredLegendMachine] = useState<string | null>(null);
   const [selectedDetail, setSelectedDetail] = useState<SelectedDetail | null>(null);
   const [probeOpen, setProbeOpen] = useState(false);
   const [probeModel, setProbeModel] = useState("");
@@ -69,6 +74,18 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
       snapshot?.machines?.flatMap((m) => m.loaded_models || [])?.[0];
     if (candidate) setProbeModel(candidate);
   }, [probeModel, snapshot]);
+
+  useEffect(() => {
+    if (!selectedDetail && !probeOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (probeOpen) setProbeOpen(false);
+        else if (selectedDetail) setSelectedDetail(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedDetail, probeOpen]);
 
   const keys = snapshot?.api_keys || [];
   const models = snapshot?.models || [];
@@ -248,12 +265,12 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
 
   if (!snapshot) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <div className="space-y-1.5">
-          <h1 className="text-[clamp(1.1875rem,1.5vw,1.375rem)] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-[clamp(1.375rem,2vw,1.625rem)] font-semibold text-[#111111] dark:text-[#F5F5F4] tracking-[-0.03em] leading-[1.15]">
             {t("liveTitle")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{t("liveSubtitle")}</p>
+          <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA]">{t("liveSubtitle")}</p>
         </div>
         <CardSkeleton heightClass="h-80" />
         <CardSkeleton heightClass="h-36" />
@@ -261,15 +278,21 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
     );
   }
 
+  const ruleStroke = isDark ? "#2DD4BF" : "#0D9488";
+  const directStroke = isDark ? "#52525B" : "#A1A1AA";
+  const packetDotFill = isDark ? "#F5F5F4" : "#111111";
+
   return (
-    <div className="space-y-4 cascade-in">
+    <div className="space-y-5 cascade-in">
       {/* Page Title Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(1.1875rem,1.5vw,1.375rem)] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-[clamp(1.375rem,2vw,1.625rem)] font-semibold text-[#111111] dark:text-[#F5F5F4] tracking-[-0.03em] leading-[1.15]">
             {t("liveTitle")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400 max-w-[65ch]">{t("liveSubtitle")}</p>
+          <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA] mt-1 max-w-[65ch]">
+            {t("liveSubtitle")}
+          </p>
         </div>
         {(user.role === "admin" || user.role === "operator") && (
           <button
@@ -278,28 +301,33 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
               if (models[0]?.name) setProbeModel(models[0].name);
               setProbeOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg border border-zinc-200 dark:border-[#252A38] bg-white dark:bg-[#151821] text-[13px] font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#1C202B] transition-colors"
+            className="btn-primary px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[13px]"
           >
-            <Play className="w-3.5 h-3.5 text-brand" />
+            <Play className="w-3.5 h-3.5" strokeWidth={1.6} />
             {t("sendTestCall")}
           </button>
         )}
       </div>
 
       {/* Card 1: Live routing Sankey */}
-      <section className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] shadow-[0_1px_2px_rgba(24,24,27,0.04)] overflow-hidden">
+      <section className="surface-card overflow-hidden">
         {/* Card Header Bar */}
-        <div className="px-4 py-3 border-b border-zinc-100 dark:border-[#252A38] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-[#EAEAE6] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#16A34A] live-dot" />
-              <span className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{t("liveRouting")}</span>
+              <span className="w-2 h-2 rounded-full bg-[#10B981] live-dot" />
+              <span className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
+                {t("liveRouting")}
+              </span>
             </div>
-            <span className="text-[12px] text-zinc-400">{t("liveBadge")}</span>
-            <div className="relative inline-grid grid-cols-2 rounded-lg bg-[#F1F3F6] dark:bg-[#1C202B] p-0.5 border border-zinc-200/70 dark:border-[#2A3042]">
+            <span className="text-[11px] font-mono uppercase tracking-[0.06em] text-[#8A8A84] dark:text-[#6E6E77]">
+              {t("liveBadge")}
+            </span>
+
+            <div className="relative inline-grid grid-cols-2 rounded-lg bg-[#F5F5F3] dark:bg-[#161619] p-0.5 border border-[#EAEAE6] dark:border-white/[0.06]">
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-white dark:bg-[#151821] shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-white dark:bg-[#222226] shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   windowMode === "15m" ? "translate-x-full" : "translate-x-0"
                 }`}
               />
@@ -308,8 +336,8 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 onClick={() => onWindowChange("now")}
                 className={`relative z-10 px-2.5 py-1 text-[12px] font-medium rounded-md transition-colors whitespace-nowrap ${
                   windowMode === "now"
-                    ? "text-brand dark:text-[#8C98F8]"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    ? "text-[#111111] dark:text-[#F5F5F4]"
+                    : "text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-white"
                 }`}
               >
                 {t("nowWindow")}
@@ -319,8 +347,8 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 onClick={() => onWindowChange("15m")}
                 className={`relative z-10 px-2.5 py-1 text-[12px] font-medium rounded-md transition-colors whitespace-nowrap ${
                   windowMode === "15m"
-                    ? "text-brand dark:text-[#8C98F8]"
-                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    ? "text-[#111111] dark:text-[#F5F5F4]"
+                    : "text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-white"
                 }`}
               >
                 {t("last15mWindow")}
@@ -328,40 +356,63 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-zinc-500 dark:text-zinc-400">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#575753] dark:text-[#A1A1AA]">
             <span>
-              <OdometerNumber value={snapshot.summary.in_flight} className="text-zinc-900 dark:text-zinc-100 font-semibold" />{" "}
+              <OdometerNumber
+                value={snapshot.summary.in_flight}
+                className="text-[#111111] dark:text-[#F5F5F4] font-semibold"
+              />{" "}
               {t("inFlight")}
             </span>
+            <span className="hidden sm:inline text-[#D4D4CE] dark:text-white/[0.14]">|</span>
             <span>
-              <OdometerNumber value={snapshot.summary.waiting} className="text-zinc-900 dark:text-zinc-100 font-semibold" />{" "}
+              <OdometerNumber
+                value={snapshot.summary.waiting}
+                className="text-[#111111] dark:text-[#F5F5F4] font-semibold"
+              />{" "}
               {t("waiting")}
             </span>
+            <span className="hidden sm:inline text-[#D4D4CE] dark:text-white/[0.14]">|</span>
             <span>
-              <OdometerNumber value={snapshot.summary.calls_per_min} className="text-zinc-900 dark:text-zinc-100 font-semibold" />{" "}
+              <OdometerNumber
+                value={snapshot.summary.calls_per_min}
+                className="text-[#111111] dark:text-[#F5F5F4] font-semibold"
+              />{" "}
               {t("callsPerMin")}
             </span>
+            <span className="hidden sm:inline text-[#D4D4CE] dark:text-white/[0.14]">|</span>
             <span>
-              <OdometerNumber value={snapshot.summary.failed_15m} className="text-zinc-900 dark:text-zinc-100 font-semibold" />{" "}
+              <OdometerNumber
+                value={snapshot.summary.failed_15m}
+                className={`font-semibold ${
+                  snapshot.summary.failed_15m > 0
+                    ? "text-[#E11D48]"
+                    : "text-[#111111] dark:text-[#F5F5F4]"
+                }`}
+              />{" "}
               {t("failed15m")}
             </span>
           </div>
         </div>
 
         {/* Mobile & Tablet Stacked Flow View (< lg) */}
-        <div className="lg:hidden p-3.5 sm:p-4 space-y-4">
+        <div className="lg:hidden p-4 space-y-5 dot-grid-canvas">
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold tracking-[0.06em] uppercase text-zinc-400">{t("colApiKeys")}</div>
+            <div className="text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
+              {t("colApiKeys")}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {keys.map((k) => (
                 <button
                   key={k.name}
                   type="button"
                   onClick={() => setSelectedDetail({ kind: "key", ...k })}
-                  className="text-left px-3 py-2.5 rounded-xl bg-white dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042] hover:border-brand transition-all min-h-[44px]"
+                  className="text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#141417] border border-[#E4E4E0] dark:border-white/[0.08] hover:border-[#111111] dark:hover:border-white/30 transition-all min-h-[44px]"
                 >
-                  <div className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">{k.name}</div>
-                  <div className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <div className="text-[12.5px] font-semibold text-[#111111] dark:text-[#F5F5F4] truncate">
+                    {k.name}
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77] mt-0.5">
                     {k.calls_15m} {t("calls").toLowerCase()} · {k.in_flight} {t("inFlight")}
                   </div>
                 </button>
@@ -370,17 +421,21 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
           </div>
 
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold tracking-[0.06em] uppercase text-zinc-400">{t("colModels")}</div>
+            <div className="text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
+              {t("colModels")}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {models.map((m) => (
                 <button
                   key={m.name}
                   type="button"
                   onClick={() => setSelectedDetail({ kind: "model", ...m })}
-                  className="text-left px-3 py-2.5 rounded-xl bg-white dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042] hover:border-brand transition-all min-h-[44px]"
+                  className="text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#141417] border border-[#E4E4E0] dark:border-white/[0.08] hover:border-[#111111] dark:hover:border-white/30 transition-all min-h-[44px]"
                 >
-                  <div className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">{m.name}</div>
-                  <div className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <div className="text-[12.5px] font-semibold text-[#111111] dark:text-[#F5F5F4] truncate">
+                    {m.name}
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77] mt-0.5">
                     {m.calls_15m} {t("calls").toLowerCase()} · {m.in_flight} {t("inFlight")}
                   </div>
                 </button>
@@ -390,14 +445,16 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
 
           {linksMM.some((l) => l.routing_mode === "rule" && l.rule_name) && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-semibold tracking-[0.06em] uppercase text-zinc-400">{t("colPolicies")}</div>
+              <div className="text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
+                {t("colPolicies")}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {linksMM
                   .filter((l) => l.routing_mode === "rule" && l.rule_name)
                   .map((l) => (
                     <span
                       key={`mob-pill-${l.source}-${l.target}`}
-                      className="px-2.5 py-0.5 rounded-full bg-brand-soft dark:bg-brand/20 border border-brand-border dark:border-brand/40 text-brand dark:text-[#A5B4FC] text-[11px] font-medium"
+                      className="px-2.5 py-0.5 rounded-md bg-[#F0FDFA] dark:bg-[#0D9488]/15 border border-[#99F6E4] dark:border-[#2DD4BF]/30 text-[#0F766E] dark:text-[#5EEAD4] text-[11px] font-mono"
                     >
                       {l.source} → {l.target} ({l.rule_name})
                     </span>
@@ -407,14 +464,16 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
           )}
 
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold tracking-[0.06em] uppercase text-zinc-400">{t("colMachines")}</div>
+            <div className="text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
+              {t("colMachines")}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {activeMachines.map((mc) => {
                 const slotsToRender = mc.is_virtual ? 0 : Math.min(20, Math.max(1, mc.total_slots));
                 const filledSlots = Math.min(slotsToRender, mc.busy_slots);
                 const statusDotColor =
                   mc.status === "Healthy"
-                    ? "bg-[#16A34A]"
+                    ? "bg-[#10B981]"
                     : mc.status === "Starting" || mc.status === "Degraded"
                     ? "bg-[#D97706]"
                     : mc.status === "Offline"
@@ -425,52 +484,62 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                     key={mc.id}
                     type="button"
                     onClick={() => setSelectedDetail({ kind: "machine", machine: mc })}
-                    className="text-left px-3 py-2.5 rounded-xl bg-white dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042] hover:border-brand transition-all space-y-1.5"
+                    className="text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#141417] border border-[#E4E4E0] dark:border-white/[0.08] hover:border-[#111111] dark:hover:border-white/30 transition-all space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotColor}`} />
-                        <span className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">{mc.name}</span>
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotColor}`} />
+                        <span className="text-[12.5px] font-semibold text-[#111111] dark:text-[#F5F5F4] truncate">
+                          {mc.name}
+                        </span>
                       </div>
                       <StatusBadge status={mc.status} />
                     </div>
                     {!mc.is_virtual ? (
                       <>
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
-                          <span>{mc.busy_slots}/{mc.total_slots} {t("slots")}</span>
-                          <span>{t("decode")} {mc.decode_tok_s} tok/s</span>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[#575753] dark:text-[#A1A1AA]">
+                          <span>
+                            {mc.busy_slots}/{mc.total_slots} {t("slots")}
+                          </span>
+                          <span>
+                            {t("decode")} {mc.decode_tok_s} tok/s
+                          </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-[3px]">
                           {Array.from({ length: slotsToRender }).map((_, idx) => (
                             <span
                               key={idx}
-                              className={`w-[9px] h-[9px] rounded-[2px] ${
+                              className={`w-[8px] h-[8px] rounded-[2px] ${
                                 idx < filledSlots
-                                  ? "bg-[#16A34A]"
-                                  : "bg-[#F1F3F6] dark:bg-[#14161B] border border-zinc-200 dark:border-[#2E3444]"
+                                  ? "bg-[#10B981]"
+                                  : "bg-[#F5F5F3] dark:bg-[#1A1A1E] border border-[#E4E4E0] dark:border-white/[0.08]"
                               }`}
                             />
                           ))}
                         </div>
                       </>
                     ) : (
-                      <div className="text-[11px] font-mono tabular-nums text-rose-500 dark:text-rose-400">
+                      <div className="text-[11px] font-mono tabular-nums text-[#E11D48]">
                         4xx / 5xx gateway sink
                       </div>
                     )}
-                    <div className="text-[10.5px] font-mono tabular-nums text-zinc-400">
+                    <div className="text-[10.5px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77]">
                       {mc.calls_15m} {t("calls").toLowerCase()} · {mc.failed_15m} {t("failedIn15m")}
                     </div>
                   </button>
                 );
               })}
             </div>
+
             {idleMachines.length > 0 && (
-              <div className="px-3 py-2 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042] flex flex-wrap items-center justify-between gap-2">
+              <div className="px-3.5 py-2 rounded-xl bg-white dark:bg-[#141417] border border-[#E4E4E0] dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">{t("idle")}</span>
+                  <span className="text-[11px] font-medium text-[#8A8A84] dark:text-[#6E6E77]">{t("idle")}</span>
                   {idleMachines.map((im) => (
-                    <span key={im.id} className="inline-flex items-center gap-1 text-[11px] text-zinc-700 dark:text-zinc-300">
+                    <span
+                      key={im.id}
+                      className="inline-flex items-center gap-1 text-[11px] text-[#575753] dark:text-[#A1A1AA]"
+                    >
                       <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: im.color }} />
                       <span>{im.name}</span>
                     </span>
@@ -479,18 +548,24 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowIdle((v) => !v)}
-                  className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-[#151821] border border-zinc-200 dark:border-[#2E3444] text-zinc-700 dark:text-zinc-200"
+                  className="btn-secondary px-2.5 py-1 text-[11px]"
                 >
                   {showIdle ? t("hide") : t("show")}
                 </button>
               </div>
             )}
+
             {offlineMachines.length > 0 && (
-              <div className="px-3 py-2 rounded-xl bg-[#F1F3F6]/70 dark:bg-[#161922] border border-zinc-200 dark:border-[#252A38] flex flex-wrap items-center justify-between gap-2">
+              <div className="px-3.5 py-2 rounded-xl bg-white/80 dark:bg-[#141417]/80 border border-[#E4E4E0] dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500">{t("offlineLabel")}</span>
+                  <span className="text-[11px] font-medium text-[#8A8A84] dark:text-[#6E6E77]">
+                    {t("offlineLabel")}
+                  </span>
                   {offlineMachines.map((om) => (
-                    <span key={om.id} className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <span
+                      key={om.id}
+                      className="inline-flex items-center gap-1 text-[11px] text-[#8A8A84] dark:text-[#6E6E77]"
+                    >
                       <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
                       <span>{om.name}</span>
                     </span>
@@ -499,7 +574,7 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowOffline((v) => !v)}
-                  className="px-2.5 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-[#151821] border border-zinc-200 dark:border-[#2E3444] text-zinc-700 dark:text-zinc-200"
+                  className="btn-secondary px-2.5 py-1 text-[11px]"
                 >
                   {showOffline ? t("hide") : t("show")}
                 </button>
@@ -509,15 +584,15 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
         </div>
 
         {/* Desktop 3-Column Sankey Canvas (lg+) */}
-        <div className="hidden lg:block px-4 pt-3 pb-2 overflow-x-auto overflow-y-hidden relative">
+        <div className="hidden lg:block px-5 pt-4 pb-3 overflow-x-auto overflow-y-hidden relative dot-grid-canvas">
           <div className="min-w-[740px] relative" style={{ height: `${diagramHeight}px` }}>
-            <div className="absolute top-1 left-[1.2%] text-[10.5px] font-semibold tracking-[0.06em] uppercase text-zinc-400">
+            <div className="absolute top-1 left-[1.2%] text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
               {t("colApiKeys")}
             </div>
-            <div className="absolute top-1 left-[36.5%] text-[10.5px] font-semibold tracking-[0.06em] uppercase text-zinc-400">
+            <div className="absolute top-1 left-[36.5%] text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
               {t("colModels")}
             </div>
-            <div className="absolute top-1 left-[75.5%] text-[10.5px] font-semibold tracking-[0.06em] uppercase text-zinc-400">
+            <div className="absolute top-1 left-[75.5%] text-[10.5px] font-medium tracking-[0.08em] uppercase text-[#8A8A84] dark:text-[#6E6E77]">
               {t("colMachines")}
             </div>
 
@@ -533,12 +608,12 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 const d = cubicPath(colKeyRight, src.y, colModelLeft, dst.y);
                 const sw = ribbonStrokeWidth(link, windowMode, maxCalls);
                 const isRule = link.routing_mode === "rule";
-                const stroke = isRule ? "#4E5BD6" : "#94A3B8";
+                const stroke = isRule ? ruleStroke : directStroke;
                 const edgeKey = `${link.source}->${link.target}`;
                 const isSpotlight = spotlight ? spotlight.km.has(edgeKey) : false;
                 const dimmed = Boolean(spotlight) && !isSpotlight;
-                const baseOpacity = link.in_flight > 0 ? 0.85 : link.calls_15m > 0 ? 0.45 : 0.24;
-                const opacity = isSpotlight ? 0.94 : dimmed ? 0.12 : baseOpacity;
+                const baseOpacity = link.in_flight > 0 ? 0.85 : link.calls_15m > 0 ? 0.44 : 0.22;
+                const opacity = isSpotlight ? 0.94 : dimmed ? 0.1 : baseOpacity;
                 const pathId = `km-path-${idx}`;
 
                 return (
@@ -558,15 +633,18 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                       strokeWidth={isSpotlight ? Math.max(3, sw + 1.5) : sw}
                       strokeOpacity={opacity}
                       strokeLinecap="round"
-                      style={{ transition: "stroke-opacity 200ms cubic-bezier(0.22,1,0.36,1), stroke-width 200ms cubic-bezier(0.22,1,0.36,1)" }}
+                      style={{
+                        transition:
+                          "stroke-opacity 200ms cubic-bezier(0.16,1,0.3,1), stroke-width 200ms cubic-bezier(0.16,1,0.3,1)",
+                      }}
                     />
                     {(link.in_flight > 0 || isSpotlight || link.calls_15m > 0) && (
                       <path
                         d={d}
                         fill="none"
-                        stroke={isRule ? "#A5B4FC" : "#E4E4E7"}
-                        strokeWidth={Math.max(1.5, Math.min(3.5, sw * 0.45))}
-                        strokeOpacity={link.in_flight > 0 || isSpotlight ? 0.72 : 0.25}
+                        stroke={isRule ? (isDark ? "#99F6E4" : "#5EEAD4") : isDark ? "#A1A1AA" : "#E4E4E7"}
+                        strokeWidth={Math.max(1.4, Math.min(3.2, sw * 0.42))}
+                        strokeOpacity={link.in_flight > 0 || isSpotlight ? 0.75 : 0.28}
                         strokeLinecap="round"
                         className={link.in_flight > 0 || isSpotlight ? "ribbon-flow-fast" : "ribbon-flow-slow"}
                       />
@@ -582,15 +660,14 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                         strokeDasharray="13 87"
                         strokeDashoffset={-87}
                         strokeLinecap="round"
-                        style={{ transition: "stroke-opacity 200ms cubic-bezier(0.22,1,0.36,1)" }}
                       />
                     )}
                     {(link.in_flight > 0 || isSpotlight) && (
                       <circle
-                        r={link.in_flight > 0 ? 4.5 : 3.5}
-                        fill={isRule ? "#4E5BD6" : "#18181B"}
-                        stroke="#FFFFFF"
-                        strokeWidth="1.8"
+                        r={link.in_flight > 0 ? 4.2 : 3.4}
+                        fill={isRule ? ruleStroke : packetDotFill}
+                        stroke={isDark ? "#0A0A0B" : "#FFFFFF"}
+                        strokeWidth="1.6"
                       >
                         <animateMotion dur={link.in_flight > 0 ? "1.5s" : "2.1s"} repeatCount="indefinite">
                           <mpath href={`#${pathId}`} />
@@ -608,12 +685,12 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 const d = cubicPath(colModelRight, src.y, colMachineLeft, dst.y);
                 const sw = ribbonStrokeWidth(link, windowMode, maxCalls);
                 const isRule = link.routing_mode === "rule";
-                const stroke = isRule ? "#4E5BD6" : "#94A3B8";
+                const stroke = isRule ? ruleStroke : directStroke;
                 const edgeKey = `${link.source}->${link.target}`;
                 const isSpotlight = spotlight ? spotlight.mm.has(edgeKey) : false;
                 const dimmed = Boolean(spotlight) && !isSpotlight;
-                const baseOpacity = link.in_flight > 0 ? 0.9 : link.calls_15m > 0 ? 0.52 : 0.28;
-                const opacity = isSpotlight ? 0.96 : dimmed ? 0.12 : baseOpacity;
+                const baseOpacity = link.in_flight > 0 ? 0.88 : link.calls_15m > 0 ? 0.5 : 0.25;
+                const opacity = isSpotlight ? 0.96 : dimmed ? 0.1 : baseOpacity;
                 const pathId = `mm-path-${idx}`;
 
                 return (
@@ -633,15 +710,18 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                       strokeWidth={isSpotlight ? Math.max(3, sw + 1.5) : sw}
                       strokeOpacity={opacity}
                       strokeLinecap="round"
-                      style={{ transition: "stroke-opacity 200ms cubic-bezier(0.22,1,0.36,1), stroke-width 200ms cubic-bezier(0.22,1,0.36,1)" }}
+                      style={{
+                        transition:
+                          "stroke-opacity 200ms cubic-bezier(0.16,1,0.3,1), stroke-width 200ms cubic-bezier(0.16,1,0.3,1)",
+                      }}
                     />
                     {(link.in_flight > 0 || isSpotlight || link.calls_15m > 0) && (
                       <path
                         d={d}
                         fill="none"
-                        stroke={isRule ? "#A5B4FC" : "#E4E4E7"}
-                        strokeWidth={Math.max(1.5, Math.min(3.5, sw * 0.45))}
-                        strokeOpacity={link.in_flight > 0 || isSpotlight ? 0.78 : 0.28}
+                        stroke={isRule ? (isDark ? "#99F6E4" : "#5EEAD4") : isDark ? "#A1A1AA" : "#E4E4E7"}
+                        strokeWidth={Math.max(1.4, Math.min(3.2, sw * 0.42))}
+                        strokeOpacity={link.in_flight > 0 || isSpotlight ? 0.78 : 0.3}
                         strokeLinecap="round"
                         className={link.in_flight > 0 || isSpotlight ? "ribbon-flow-fast" : "ribbon-flow-slow"}
                       />
@@ -657,15 +737,14 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                         strokeDasharray="13 87"
                         strokeDashoffset={-87}
                         strokeLinecap="round"
-                        style={{ transition: "stroke-opacity 200ms cubic-bezier(0.22,1,0.36,1)" }}
                       />
                     )}
                     {(link.in_flight > 0 || isSpotlight) && (
                       <circle
-                        r={link.in_flight > 0 ? 4.5 : 3.5}
-                        fill={isRule ? "#4E5BD6" : "#18181B"}
-                        stroke="#FFFFFF"
-                        strokeWidth="1.8"
+                        r={link.in_flight > 0 ? 4.2 : 3.4}
+                        fill={isRule ? ruleStroke : packetDotFill}
+                        stroke={isDark ? "#0A0A0B" : "#FFFFFF"}
+                        strokeWidth="1.6"
                       >
                         <animateMotion dur={link.in_flight > 0 ? "1.35s" : "1.9s"} repeatCount="indefinite">
                           <mpath href={`#${pathId}`} />
@@ -692,7 +771,7 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                       top: `${midY}px`,
                       transform: "translate(-50%, -50%)",
                     }}
-                    className="absolute z-10 pointer-events-none px-2.5 py-0.5 rounded-full bg-brand-soft dark:bg-[#1E2440] border border-brand-border dark:border-[#4E5BD6]/50 text-brand dark:text-[#A5B4FC] text-[10.5px] font-medium whitespace-nowrap shadow-sm"
+                    className="absolute z-10 pointer-events-none px-2 py-0.5 rounded-md bg-[#F0FDFA] dark:bg-[#0D9488]/20 border border-[#99F6E4] dark:border-[#2DD4BF]/35 text-[#0F766E] dark:text-[#5EEAD4] text-[10px] font-mono whitespace-nowrap shadow-sm"
                   >
                     {l.rule_name}
                   </div>
@@ -712,16 +791,18 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                   onMouseLeave={() => setHoveredNode(null)}
                   onClick={() => setSelectedDetail({ kind: "key", ...k })}
                   style={{ left: "1.2%", width: "20%", top: `${coord.top}px`, height: `${KEY_CARD_H}px` }}
-                  className={`absolute z-10 text-left px-3 py-2.5 rounded-xl bg-white dark:bg-[#1C202B] border transition-all duration-200 flex flex-col justify-center active:scale-[0.985] ${
+                  className={`absolute z-10 text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#141417] border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-center active:scale-[0.985] ${
                     isLit
-                      ? "border-brand shadow-md -translate-y-[1px]"
+                      ? "border-[#111111] dark:border-[#F5F5F4] shadow-md -translate-y-[1px]"
                       : isDim
-                      ? "border-zinc-200 dark:border-[#2A3042] opacity-45"
-                      : "border-zinc-200 dark:border-[#2A3042] hover:border-brand"
+                      ? "border-[#E4E4E0] dark:border-white/[0.08] opacity-30"
+                      : "border-[#E4E4E0] dark:border-white/[0.08] hover:border-[#111111]/45 dark:hover:border-white/25"
                   }`}
                 >
-                  <div className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">{k.name}</div>
-                  <div className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <div className="text-[12.5px] font-semibold text-[#111111] dark:text-[#F5F5F4] truncate">
+                    {k.name}
+                  </div>
+                  <div className="text-[11px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77] mt-0.5">
                     {k.calls_15m} {t("calls").toLowerCase()} · {k.in_flight} {t("inFlight")}
                   </div>
                 </button>
@@ -741,18 +822,18 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                   onMouseLeave={() => setHoveredNode(null)}
                   onClick={() => setSelectedDetail({ kind: "model", ...m })}
                   style={{ left: "36.5%", width: "20%", top: `${coord.top}px`, height: `${MODEL_CARD_H}px` }}
-                  className={`absolute z-10 text-left px-3 py-2 rounded-xl bg-white dark:bg-[#1C202B] border transition-all duration-200 flex flex-col justify-center active:scale-[0.985] ${
+                  className={`absolute z-10 text-left px-3.5 py-2 rounded-xl bg-white dark:bg-[#141417] border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-center active:scale-[0.985] ${
                     isLit
-                      ? "border-brand shadow-md -translate-y-[1px]"
+                      ? "border-[#111111] dark:border-[#F5F5F4] shadow-md -translate-y-[1px]"
                       : isDim
-                      ? "border-zinc-200 dark:border-[#2A3042] opacity-45"
-                      : "border-zinc-200 dark:border-[#2A3042] hover:border-brand"
+                      ? "border-[#E4E4E0] dark:border-white/[0.08] opacity-30"
+                      : "border-[#E4E4E0] dark:border-white/[0.08] hover:border-[#111111]/45 dark:hover:border-white/25"
                   }`}
                 >
-                  <div className="text-[12.5px] font-semibold text-zinc-900 dark:text-zinc-100 truncate" title={m.name}>
+                  <div className="text-[12.5px] font-semibold text-[#111111] dark:text-[#F5F5F4] truncate" title={m.name}>
                     {m.name}
                   </div>
-                  <div className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <div className="text-[11px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77] mt-0.5">
                     {m.calls_15m} {t("calls").toLowerCase()} · {m.in_flight} {t("inFlight")}
                   </div>
                 </button>
@@ -768,7 +849,7 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
               const isDim = Boolean(spotlight) && !isLit;
               const statusDotColor =
                 mc.status === "Healthy"
-                  ? "bg-[#16A34A]"
+                  ? "bg-[#10B981]"
                   : mc.status === "Starting" || mc.status === "Degraded"
                   ? "bg-[#D97706]"
                   : mc.status === "Offline"
@@ -783,22 +864,28 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                   onMouseLeave={() => setHoveredNode(null)}
                   onClick={() => setSelectedDetail({ kind: "machine", machine: mc })}
                   style={{ left: "75.5%", width: "23.3%", top: `${coord.top}px`, height: `${MACHINE_CARD_H}px` }}
-                  className={`absolute z-10 text-left px-3 py-2 rounded-xl bg-white dark:bg-[#1C202B] border transition-all duration-200 flex flex-col justify-between active:scale-[0.985] ${
+                  className={`absolute z-10 text-left px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#141417] border transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] flex flex-col justify-between overflow-hidden active:scale-[0.985] ${
                     isLit
-                      ? "border-brand shadow-md -translate-y-[1px]"
+                      ? "border-[#111111] dark:border-[#F5F5F4] shadow-md -translate-y-[1px]"
                       : isDim
-                      ? "border-zinc-200 dark:border-[#2A3042] opacity-45"
-                      : "border-zinc-200 dark:border-[#2A3042] hover:border-brand"
+                      ? "border-[#E4E4E0] dark:border-white/[0.08] opacity-30"
+                      : "border-[#E4E4E0] dark:border-white/[0.08] hover:border-[#111111]/45 dark:hover:border-white/25"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotColor} ${mc.status === "Healthy" ? "live-dot" : ""}`} />
-                      <span className="text-[12px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">{mc.name}</span>
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotColor} ${
+                          mc.status === "Healthy" ? "live-dot" : ""
+                        }`}
+                      />
+                      <span className="text-[12px] font-semibold text-[#111111] dark:text-[#F5F5F4] truncate">
+                        {mc.name}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {!mc.is_virtual && (
-                        <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                        <span className="text-[11px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77]">
                           {mc.busy_slots}/{mc.total_slots}
                         </span>
                       )}
@@ -812,21 +899,21 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                         <span
                           key={idx}
                           style={idx < filledSlots ? { animationDelay: `${(idx % 6) * 140}ms` } : undefined}
-                          className={`w-[9px] h-[9px] rounded-[2px] shrink-0 transition-colors duration-200 ${
+                          className={`w-[8px] h-[8px] rounded-[2px] shrink-0 transition-colors duration-200 ${
                             idx < filledSlots
-                              ? "bg-[#16A34A] slot-breathe"
-                              : "bg-[#F1F3F6] dark:bg-[#14161B] border border-zinc-200 dark:border-[#2E3444]"
+                              ? "bg-[#10B981] slot-breathe"
+                              : "bg-[#F5F5F3] dark:bg-[#1A1A1E] border border-[#E4E4E0] dark:border-white/[0.08]"
                           }`}
                         />
                       ))}
                     </div>
                   ) : (
-                    <div className="text-[10.5px] font-mono tabular-nums text-rose-500 dark:text-rose-400 my-1 truncate">
+                    <div className="text-[10.5px] font-mono tabular-nums text-[#E11D48] my-1 truncate">
                       4xx / 5xx gateway sink
                     </div>
                   )}
 
-                  <div className="text-[10.5px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 truncate">
+                  <div className="text-[10.5px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77] truncate">
                     {!mc.is_virtual ? `${t("decode")} ${mc.decode_tok_s} tok/s · ` : ""}
                     {mc.failed_15m} {t("failedIn15m")}
                   </div>
@@ -841,22 +928,29 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                   width: "23.3%",
                   top: `${TOP_PAD + activeMachines.length * (MACHINE_CARD_H + CARD_GAP)}px`,
                 }}
-                className="absolute z-10 h-[44px] px-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042] flex items-center justify-between gap-2 overflow-hidden"
+                className="absolute z-10 h-[44px] px-3 rounded-xl bg-white/90 dark:bg-[#141417]/90 border border-[#E4E4E0] dark:border-white/[0.08] flex items-center justify-between gap-2 overflow-hidden"
               >
                 <div className="flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
-                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 shrink-0">{t("idle")}</span>
+                  <span className="text-[11px] font-medium text-[#8A8A84] dark:text-[#6E6E77] shrink-0">
+                    {t("idle")}
+                  </span>
                   {idleMachines.slice(0, 1).map((im) => (
-                    <span key={im.id} className="inline-flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-300 min-w-0">
+                    <span
+                      key={im.id}
+                      className="inline-flex items-center gap-1 text-[11px] text-[#575753] dark:text-[#A1A1AA] min-w-0"
+                    >
                       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: im.color }} />
                       <span className="truncate">{im.name}</span>
                     </span>
                   ))}
-                  {idleMachines.length > 1 && <span className="text-[10.5px] font-mono text-zinc-400 shrink-0">+{idleMachines.length - 1}</span>}
+                  {idleMachines.length > 1 && (
+                    <span className="text-[10.5px] font-mono text-[#8A8A84] shrink-0">+{idleMachines.length - 1}</span>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowIdle((v) => !v)}
-                  className="px-2 py-0.5 text-[11px] font-medium rounded-md bg-white dark:bg-[#151821] border border-zinc-200 dark:border-[#2E3444] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 shrink-0"
+                  className="btn-secondary px-2 py-0.5 text-[11px] shrink-0"
                 >
                   {showIdle ? t("hide") : t("show")}
                 </button>
@@ -868,24 +962,37 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
                 style={{
                   left: "75.5%",
                   width: "23.3%",
-                  top: `${TOP_PAD + activeMachines.length * (MACHINE_CARD_H + CARD_GAP) + (idleMachines.length > 0 ? 52 : 0)}px`,
+                  top: `${
+                    TOP_PAD +
+                    activeMachines.length * (MACHINE_CARD_H + CARD_GAP) +
+                    (idleMachines.length > 0 ? 52 : 0)
+                  }px`,
                 }}
-                className="absolute z-10 h-[44px] px-3 rounded-xl bg-[#F1F3F6]/70 dark:bg-[#161922] border border-zinc-200 dark:border-[#252A38] flex items-center justify-between gap-2 overflow-hidden"
+                className="absolute z-10 h-[44px] px-3 rounded-xl bg-white/75 dark:bg-[#141417]/75 border border-[#E4E4E0] dark:border-white/[0.06] flex items-center justify-between gap-2 overflow-hidden"
               >
                 <div className="flex items-center gap-2 min-w-0 flex-nowrap overflow-hidden">
-                  <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0">{t("offlineLabel")}</span>
+                  <span className="text-[11px] font-medium text-[#8A8A84] dark:text-[#6E6E77] shrink-0">
+                    {t("offlineLabel")}
+                  </span>
                   {offlineMachines.slice(0, 1).map((om) => (
-                    <span key={om.id} className="inline-flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400 min-w-0">
+                    <span
+                      key={om.id}
+                      className="inline-flex items-center gap-1 text-[11px] text-[#8A8A84] dark:text-[#6E6E77] min-w-0"
+                    >
                       <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 shrink-0" />
                       <span className="truncate">{om.name}</span>
                     </span>
                   ))}
-                  {offlineMachines.length > 1 && <span className="text-[10.5px] font-mono text-zinc-400 shrink-0">+{offlineMachines.length - 1}</span>}
+                  {offlineMachines.length > 1 && (
+                    <span className="text-[10.5px] font-mono text-[#8A8A84] shrink-0">
+                      +{offlineMachines.length - 1}
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowOffline((v) => !v)}
-                  className="px-2 py-0.5 text-[11px] font-medium rounded-md bg-white dark:bg-[#151821] border border-zinc-200 dark:border-[#2E3444] text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 shrink-0"
+                  className="btn-secondary px-2 py-0.5 text-[11px] shrink-0"
                 >
                   {showOffline ? t("hide") : t("show")}
                 </button>
@@ -895,51 +1002,67 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
         </div>
 
         {/* Legend Footer */}
-        <div className="px-4 py-2.5 border-t border-zinc-100 dark:border-[#252A38] bg-[#F7F8FA]/70 dark:bg-[#111319] flex flex-wrap items-center justify-between gap-3 text-[11px] text-zinc-500 dark:text-zinc-400">
+        <div className="px-5 py-2.5 border-t border-[#EAEAE6] dark:border-white/[0.06] bg-[#FAFAFA] dark:bg-white/[0.02] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#8A8A84] dark:text-[#71717A]">
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-[3px] rounded-full bg-[#94A3B8]" />
+              <span className="w-3.5 h-[2px] rounded-full bg-[#A1A1AA] dark:bg-[#52525B]" />
               {t("legendDirect")}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-[3px] rounded-full bg-brand" />
+              <span className="w-3.5 h-[2px] rounded-full bg-[#0D9488] dark:bg-[#2DD4BF]" />
               {t("legendRule")}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-[3px] rounded-full bg-[#E11D48]" />
+              <span className="w-3.5 h-[2px] rounded-full bg-[#E11D48]" />
               {t("legendFailed")}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#16A34A]" />
+              <span className="w-2 h-2 rounded-[2px] bg-[#10B981]" />
               {t("legendBusy")}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#F1F3F6] dark:bg-[#14161B] border border-zinc-300 dark:border-[#2E3444]" />
+              <span className="w-2 h-2 rounded-[2px] bg-[#F5F5F3] dark:bg-[#1A1A1E] border border-[#D4D4CE] dark:border-white/[0.12]" />
               {t("legendFree")}
             </span>
           </div>
-          <span className="text-zinc-400">
-            {windowMode === "now" ? t("legendHintNow") : t("legendHint15m")}
-          </span>
+          <span>{windowMode === "now" ? t("legendHintNow") : t("legendHint15m")}</span>
         </div>
       </section>
 
       {/* Card 2: Calls per minute, by machine */}
-      <section className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] shadow-[0_1px_2px_rgba(24,24,27,0.04)] p-4">
+      <section className="surface-card p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{t("callsPerMinuteTitle")}</h2>
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
+            {t("callsPerMinuteTitle")}
+          </h2>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 mb-4">
-          {legend.map((item) => (
-            <span key={item.id} className="inline-flex items-center gap-1.5 text-[11.5px] text-zinc-600 dark:text-zinc-300">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
-              {item.name}
-            </span>
-          ))}
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          {legend.map((item) => {
+            const isDimLegend = hoveredLegendMachine && hoveredLegendMachine !== item.name;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onMouseEnter={() => setHoveredLegendMachine(item.name)}
+                onMouseLeave={() => setHoveredLegendMachine(null)}
+                className={`inline-flex items-center gap-1.5 text-[11.5px] transition-opacity ${
+                  isDimLegend
+                    ? "opacity-35 text-[#8A8A84]"
+                    : "text-[#575753] dark:text-[#A1A1AA] hover:text-[#111111] dark:hover:text-white"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
+                <span>{item.name}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="relative h-28 flex items-end gap-[2px] sm:gap-[3px] pt-2 border-b border-zinc-200 dark:border-[#252A38]">
+        <div className="relative h-28 flex items-end gap-[3px] sm:gap-[4px] pt-2 border-b border-[#EAEAE6] dark:border-white/[0.06]">
+          {/* Subtle architectural baseline guide */}
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-[#EAEAE6] dark:border-white/[0.05]" />
+
           {buckets.map((bucket, idx) => {
             const entries = legend
               .map((lg) => ({ name: lg.name, color: lg.color, count: bucket.by_machine[lg.name] || 0 }))
@@ -947,9 +1070,9 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
             const barPct = bucket.total > 0 ? Math.max(6, Math.round((bucket.total / maxBucketTotal) * 100)) : 2;
             const tooltipPos =
               idx < 6 ? "left-0" : idx >= buckets.length - 6 ? "right-0" : "left-1/2 -translate-x-1/2";
-              const isHoveredBar = hoveredBucketIdx === idx;
-              const isDimmedBar = hoveredBucketIdx !== null && !isHoveredBar;
-              return (
+            const isHoveredBar = hoveredBucketIdx === idx;
+            const isDimmedBar = hoveredBucketIdx !== null && !isHoveredBar;
+            return (
               <div
                 key={bucket.timestamp}
                 onMouseEnter={() => setHoveredBucketIdx(idx)}
@@ -959,33 +1082,39 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
               >
                 <div
                   style={{ height: `${barPct}%` }}
-                  className={`w-full rounded-t-[2px] overflow-hidden flex flex-col-reverse transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isHoveredBar ? "-translate-y-[2px] brightness-110" : isDimmedBar ? "opacity-45" : ""
+                  className={`w-full rounded-t-[2px] overflow-hidden flex flex-col-reverse transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isHoveredBar ? "-translate-y-[2px] brightness-110" : isDimmedBar ? "opacity-40" : ""
                   }`}
                 >
                   {entries.length === 0 ? (
-                    <div className="w-full h-full bg-zinc-100 dark:bg-[#1C202B]" />
+                    <div className="w-full h-full bg-[#EFEFEA] dark:bg-white/[0.04]" />
                   ) : (
-                    entries.map((seg) => (
-                      <div
-                        key={seg.name}
-                        style={{
-                          height: `${(seg.count / Math.max(1, bucket.total)) * 100}%`,
-                          backgroundColor: seg.color,
-                        }}
-                        className="w-full"
-                      />
-                    ))
+                    entries.map((seg) => {
+                      const dimSeg = hoveredLegendMachine && hoveredLegendMachine !== seg.name;
+                      return (
+                        <div
+                          key={seg.name}
+                          style={{
+                            height: `${(seg.count / Math.max(1, bucket.total)) * 100}%`,
+                            backgroundColor: seg.color,
+                            opacity: dimSeg ? 0.2 : 1,
+                          }}
+                          className="w-full transition-opacity duration-150"
+                        />
+                      );
+                    })
                   )}
                 </div>
 
                 {hoveredBucketIdx === idx && (
-                  <div className={`tooltip-pop absolute bottom-full mb-2 ${tooltipPos} z-30 bg-[#14161B] text-white text-[11px] rounded-lg border border-[#2E3444] px-2.5 py-1.5 whitespace-nowrap shadow-lg pointer-events-none`}>
+                  <div
+                    className={`tooltip-pop absolute bottom-full mb-2 ${tooltipPos} z-30 bg-[#111111] dark:bg-[#161619] text-[#F5F5F4] text-[11px] rounded-lg border border-white/[0.1] px-2.5 py-1.5 whitespace-nowrap shadow-xl pointer-events-none`}
+                  >
                     <div className="font-mono font-semibold mb-0.5 tabular-nums">
                       {bucket.minute} UTC · {bucket.total} {t("calls").toLowerCase()}
                     </div>
                     {entries.map((e) => (
-                      <div key={e.name} className="flex items-center justify-between gap-3 text-zinc-200">
+                      <div key={e.name} className="flex items-center justify-between gap-3 text-zinc-300">
                         <span className="inline-flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: e.color }} />
                           {e.name}
@@ -999,7 +1128,7 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
             );
           })}
         </div>
-        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 mt-1.5">
+        <div className="flex items-center justify-between text-[11px] font-mono text-[#8A8A84] dark:text-[#6E6E77] mt-2">
           <span>{t("min30Ago")}</span>
           <span>{t("min15Ago")}</span>
           <span>{t("nowLabel")}</span>
@@ -1009,15 +1138,16 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
       {hoveredLink && (
         <div
           style={{ left: hoveredLink.x + 12, top: hoveredLink.y + 12 }}
-          className="tooltip-pop fixed z-50 pointer-events-none bg-[#14161B] text-white border border-[#2E3444] text-[11.5px] rounded-lg px-3 py-2 shadow-xl space-y-0.5"
+          className="tooltip-pop fixed z-50 pointer-events-none bg-[#111111] dark:bg-[#161619] text-[#F5F5F4] border border-white/[0.1] text-[11.5px] rounded-lg px-3 py-2 shadow-xl space-y-0.5"
         >
           <div className="font-semibold">
             {hoveredLink.link.source} → {hoveredLink.link.target}
           </div>
           <div className="font-mono text-zinc-300 tabular-nums">
-            {t("inFlight")}: {hoveredLink.link.in_flight} · 15m: {hoveredLink.link.calls_15m} · {t("errors")}: {hoveredLink.link.failed_15m}
+            {t("inFlight")}: {hoveredLink.link.in_flight} · 15m: {hoveredLink.link.calls_15m} · {t("errors")}:{" "}
+            {hoveredLink.link.failed_15m}
           </div>
-          <div className="text-[#8C98F8]">
+          <div className="text-[#2DD4BF]">
             {hoveredLink.link.routing_mode === "rule"
               ? `${hoveredLink.link.rule_name || t("legendRule")}`
               : t("legendDirect")}
@@ -1026,85 +1156,98 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
       )}
 
       {selectedDetail && (
-        <div
-          onClick={() => setSelectedDetail(null)}
-          className="fixed inset-0 z-40 flex justify-end bg-zinc-950/40 backdrop-blur-[1px]"
-        >
+        <Portal>
+          <div
+            onClick={() => setSelectedDetail(null)}
+            className="fixed inset-0 z-50 flex justify-end bg-black/40 dark:bg-black/65 backdrop-blur-[2px]"
+          >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="drawer-slide-in w-full max-w-md bg-white dark:bg-[#151821] h-full shadow-2xl border-l border-zinc-200 dark:border-[#252A38] p-5 overflow-y-auto"
+            className="drawer-slide-in w-full max-w-md bg-white dark:bg-[#111113] h-full shadow-2xl border-l border-[#EAEAE6] dark:border-white/[0.08] p-6 overflow-y-auto space-y-5"
           >
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-[#252A38]">
+            <div className="flex items-center justify-between pb-4 border-b border-[#EAEAE6] dark:border-white/[0.06]">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
+                <div className="text-[10.5px] uppercase tracking-[0.08em] text-[#8A8A84] dark:text-[#6E6E77] font-medium">
                   {selectedDetail.kind === "key"
                     ? t("apiKeyDetails")
                     : selectedDetail.kind === "model"
                     ? t("modelDetails")
                     : t("machineTelemetry")}
                 </div>
-                <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+                <h3 className="text-[16px] font-semibold tracking-[-0.02em] text-[#111111] dark:text-[#F5F5F4] mt-0.5">
                   {selectedDetail.kind === "machine" ? selectedDetail.machine.name : selectedDetail.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedDetail(null)}
-                className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-[#1C202B]"
+                className="p-2 rounded-lg text-[#8A8A84] hover:text-[#111111] dark:hover:text-[#F5F5F4] hover:bg-[#F5F5F3] dark:hover:bg-white/[0.06]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.6} />
               </button>
             </div>
 
             {selectedDetail.kind !== "machine" ? (
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-sm">
-                <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                  <div className="text-[11px] text-zinc-500">{t("inFlight")}</div>
-                  <div className="text-lg font-mono font-semibold tabular-nums">{selectedDetail.in_flight}</div>
+              <div className="surface-card grid grid-cols-3 divide-x divide-[#EAEAE6] dark:divide-white/[0.06]">
+                <div className="p-3.5">
+                  <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">{t("inFlight")}</div>
+                  <div className="text-lg font-mono font-semibold tabular-nums mt-0.5">{selectedDetail.in_flight}</div>
                 </div>
-                <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                  <div className="text-[11px] text-zinc-500">15m {t("calls")}</div>
-                  <div className="text-lg font-mono font-semibold tabular-nums">{selectedDetail.calls_15m}</div>
+                <div className="p-3.5">
+                  <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">15m {t("calls")}</div>
+                  <div className="text-lg font-mono font-semibold tabular-nums mt-0.5">{selectedDetail.calls_15m}</div>
                 </div>
-                <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                  <div className="text-[11px] text-zinc-500">15m {t("errors")}</div>
-                  <div className="text-lg font-mono font-semibold text-[#E11D48] tabular-nums">{selectedDetail.failed_15m}</div>
+                <div className="p-3.5">
+                  <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">15m {t("errors")}</div>
+                  <div className="text-lg font-mono font-semibold text-[#E11D48] tabular-nums mt-0.5">
+                    {selectedDetail.failed_15m}
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="mt-4 space-y-4 text-sm">
+              <div className="space-y-5 text-[13px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">{t("status")}</span>
+                  <span className="text-[#575753] dark:text-[#A1A1AA]">{t("status")}</span>
                   <StatusBadge status={selectedDetail.machine.status} />
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                    <div className="text-[11px] text-zinc-500">{t("slots")}</div>
-                    <div className="text-base font-mono font-semibold tabular-nums">
+
+                <div className="surface-card grid grid-cols-2 divide-x divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
+                  <div className="p-3.5">
+                    <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">{t("slots")}</div>
+                    <div className="text-base font-mono font-semibold tabular-nums mt-0.5">
                       {selectedDetail.machine.busy_slots} / {selectedDetail.machine.total_slots}
                     </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                    <div className="text-[11px] text-zinc-500">{t("decodeSpeed")}</div>
-                    <div className="text-base font-mono font-semibold tabular-nums">{selectedDetail.machine.decode_tok_s} tok/s</div>
+                  <div className="p-3.5">
+                    <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">{t("decodeSpeed")}</div>
+                    <div className="text-base font-mono font-semibold tabular-nums mt-0.5">
+                      {selectedDetail.machine.decode_tok_s} tok/s
+                    </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                    <div className="text-[11px] text-zinc-500">KV Cache</div>
-                    <div className="text-base font-mono font-semibold tabular-nums">{selectedDetail.machine.kv_cache_pct}%</div>
+                  <div className="p-3.5">
+                    <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">KV Cache</div>
+                    <div className="text-base font-mono font-semibold tabular-nums mt-0.5">
+                      {selectedDetail.machine.kv_cache_pct}%
+                    </div>
                   </div>
-                  <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042]">
-                    <div className="text-[11px] text-zinc-500">{t("latency")}</div>
-                    <div className="text-base font-mono font-semibold tabular-nums">
+                  <div className="p-3.5">
+                    <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">{t("latency")}</div>
+                    <div className="text-base font-mono font-semibold tabular-nums mt-0.5">
                       {selectedDetail.machine.probe_latency_ms ?? "--"} ms
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">{t("loadedModels")}</div>
+                  <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A84] dark:text-[#6E6E77] mb-2">
+                    {t("loadedModels")}
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedDetail.machine.loaded_models.map((m) => (
-                      <span key={m} className="px-2 py-1 text-xs rounded-md bg-[#F1F3F6] dark:bg-[#1C202B] text-zinc-700 dark:text-zinc-300 font-mono">
+                      <span
+                        key={m}
+                        className="px-2 py-1 text-[11px] rounded-md bg-[#F5F5F3] dark:bg-[#161619] border border-[#EAEAE6] dark:border-white/[0.07] text-[#111111] dark:text-[#F5F5F4] font-mono"
+                      >
                         {m}
                       </span>
                     ))}
@@ -1113,17 +1256,24 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
 
                 {selectedDetail.machine.gpus.length > 0 && (
                   <div>
-                    <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">{t("attachedGpus")}</div>
-                    <div className="space-y-2">
+                    <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#8A8A84] dark:text-[#6E6E77] mb-2">
+                      {t("attachedGpus")}
+                    </div>
+                    <div className="surface-card divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
                       {selectedDetail.machine.gpus.map((g) => (
-                        <div key={g.index} className="p-2.5 rounded-xl border border-zinc-200 dark:border-[#2A3042] text-xs space-y-1">
-                          <div className="flex justify-between font-medium text-zinc-800 dark:text-zinc-200">
-                            <span>GPU {g.index} · {g.name}</span>
-                            <span className="font-mono tabular-nums">{g.temperature_c}°C · {g.power_draw_w}W</span>
-                          </div>
-                          <div className="flex justify-between font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+                        <div key={g.index} className="p-3 text-[12px] space-y-1">
+                          <div className="flex justify-between font-medium text-[#111111] dark:text-[#F5F5F4]">
                             <span>
-                              VRAM: {(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB ({g.memory_percent}%)
+                              GPU {g.index} · {g.name}
+                            </span>
+                            <span className="font-mono tabular-nums text-[#575753] dark:text-[#A1A1AA]">
+                              {g.temperature_c}°C · {g.power_draw_w}W
+                            </span>
+                          </div>
+                          <div className="flex justify-between font-mono text-[11px] text-[#8A8A84] dark:text-[#6E6E77] tabular-nums">
+                            <span>
+                              VRAM {(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB (
+                              {g.memory_percent}%)
                             </span>
                             <span>{g.utilization_percent}%</span>
                           </div>
@@ -1136,70 +1286,86 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
             )}
           </div>
         </div>
+        </Portal>
       )}
 
       {probeOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-[2px] p-4">
-          <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 cascade-in">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{t("sendLiveCallTitle")}</h3>
+        <Portal>
+          <div
+            onClick={() => setProbeOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 dark:bg-black/70 backdrop-blur-[2px] p-4"
+          >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="surface-card max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl cascade-in"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[15px] font-semibold text-[#111111] dark:text-[#F5F5F4]">
+                {t("sendLiveCallTitle")}
+              </h3>
               <button
                 type="button"
                 onClick={() => setProbeOpen(false)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                className="p-1.5 text-[#8A8A84] hover:text-[#111111] dark:hover:text-[#F5F5F4]"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.6} />
               </button>
             </div>
-            <form onSubmit={runTestProbe} className="space-y-3 text-sm">
+            <form onSubmit={runTestProbe} className="space-y-3.5 text-[13px]">
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("model")}</label>
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  {t("model")}
+                </label>
                 <input
                   type="text"
                   value={probeModel}
                   onChange={(e) => setProbeModel(e.target.value)}
                   placeholder="model-name"
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand"
+                  className="input-field font-mono text-xs"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("apiKeyAlias")}</label>
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  {t("apiKeyAlias")}
+                </label>
                 <input
                   type="text"
                   value={probeAlias}
                   onChange={(e) => setProbeAlias(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand"
+                  className="input-field"
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("prompt")}</label>
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  {t("prompt")}
+                </label>
                 <textarea
                   rows={2}
                   value={probePrompt}
                   onChange={(e) => setProbePrompt(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand"
+                  className="input-field"
                   required
                 />
               </div>
               {probeResult && (
-                <div className="p-2.5 rounded-lg bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200 dark:border-[#2A3042] text-xs font-mono text-zinc-700 dark:text-zinc-300 break-words">
+                <div className="p-3 rounded-lg bg-[#F5F5F3] dark:bg-[#161619] border border-[#EAEAE6] dark:border-white/[0.08] text-[12px] font-mono text-[#111111] dark:text-[#F5F5F4] break-words">
                   {probeResult}
                 </div>
               )}
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#EAEAE6] dark:border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setProbeOpen(false)}
-                  className="px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg border border-zinc-200 dark:border-[#2A3042] text-zinc-700 dark:text-zinc-300"
+                  className="btn-secondary px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[13px]"
                 >
                   {t("close")}
                 </button>
                 <button
                   type="submit"
                   disabled={probeRunning}
-                  className="px-4 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg bg-brand hover:bg-brand-hover text-white font-medium disabled:opacity-50"
+                  className="btn-primary px-4 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[13px]"
                 >
                   {probeRunning ? t("sending") : t("sendCall")}
                 </button>
@@ -1207,6 +1373,7 @@ export const LiveMapPage: React.FC<LiveMapPageProps> = ({
             </form>
           </div>
         </div>
+        </Portal>
       )}
     </div>
   );

@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { ArrowUpRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiFetch } from "../api/client";
 import { ArcGauge } from "../components/ArcGauge";
@@ -46,8 +46,15 @@ interface OverviewResponse {
   gpus: GpuInfo[];
 }
 
+function vramBarColor(pct: number): string {
+  if (pct >= 90) return "bg-[#E11D48]";
+  if (pct >= 75) return "bg-[#D97706]";
+  return "bg-[#10B981]";
+}
+
 export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> = ({ onGoLive, theme }) => {
   const { t } = useI18n();
+  const gradId = useId();
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [pulseMetric, setPulseMetric] = useState<"calls" | "vram">("calls");
@@ -79,9 +86,9 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
 
   if (!data && loading) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <KpiStripSkeleton count={6} />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-8"><CardSkeleton heightClass="h-64" /></div>
           <div className="lg:col-span-4"><CardSkeleton heightClass="h-64" /></div>
         </div>
@@ -98,71 +105,121 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
     value: pulseMetric === "calls" ? b.total : Number(vramPct.toFixed(1)),
   }));
 
+  const pulseStroke = pulseMetric === "vram" ? "#10B981" : isDark ? "#F5F5F4" : "#111111";
+
   return (
-    <div className="space-y-4 cascade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 cascade-in">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(1.1875rem,1.5vw,1.375rem)] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-[clamp(1.375rem,2vw,1.625rem)] font-semibold text-[#111111] dark:text-[#F5F5F4] tracking-[-0.03em] leading-[1.15]">
             {t("overviewTitle")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{t("overviewSubtitle")}</p>
+          <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA] mt-1 max-w-[65ch]">
+            {t("overviewSubtitle")}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onGoLive}
-            className="px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg bg-brand hover:bg-brand-hover text-white text-[13px] font-medium transition-transform active:scale-[0.98]"
+            className="btn-primary px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[13px]"
           >
-            {t("openLiveMap")}
+            <span>{t("openLiveMap")}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.6} />
           </button>
           <button
             type="button"
             onClick={load}
-            className="p-2.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 rounded-lg border border-zinc-200 dark:border-[#252A38] bg-white dark:bg-[#151821] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-[#1C202B] flex items-center justify-center"
+            className="btn-secondary p-2.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
             title={t("refresh")}
+            aria-label={t("refresh")}
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} strokeWidth={1.6} />
           </button>
         </div>
       </div>
 
-      {/* 6 KPI Bento Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      {/* Unified 6-cell Hairline-Divided KPI Strip */}
+      <div className="surface-card grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[#EAEAE6] dark:divide-white/[0.06] overflow-hidden">
         {[
-          { label: t("inFlightQueue"), val: `${k?.in_flight ?? 0} / ${k?.waiting ?? 0}`, sub: `${k?.calls_per_min ?? 0} ${t("callsPerMin")}`, spark: cpmHistoryRef.current },
-          { label: t("requests24h"), val: (k?.calls_24h ?? 0).toLocaleString(), sub: `${k?.calls_15m ?? 0} / 15m` },
-          { label: t("decodeSpeed"), val: `${k?.avg_decode_tok_s ?? 0} tok/s`, sub: `${k?.avg_latency_ms ?? 0} ms` },
-          { label: t("errorRate15m"), val: `${k?.error_rate_15m ?? 0}%`, sub: `${data?.recent_errors.length ?? 0} ${t("errors").toLowerCase()}` },
-          { label: t("healthyMachines"), val: `${k?.healthy_machines ?? 0} / ${k?.total_machines ?? 0}`, sub: k?.litellm_healthy ? "LiteLLM :4000 UP" : "LiteLLM DOWN" },
-          { label: t("gpuVramUsed"), val: `${k?.vram_used_gb ?? 0} / ${k?.vram_total_gb ?? 0} GB`, sub: `${data?.gpus.length ?? 0} GPUs` },
-        ].map((card) => (
-          <div
-            key={card.label}
-            className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-3.5 shadow-[0_1px_2px_rgba(24,24,27,0.04)] flex flex-col justify-between"
-          >
-            <div className="text-[11.5px] font-medium text-zinc-500 dark:text-zinc-400">{card.label}</div>
-            <div className="flex items-end justify-between gap-2 mt-1.5">
-              <OdometerNumber value={card.val} className="text-[19px] font-semibold text-zinc-900 dark:text-zinc-100" />
-              {card.spark && card.spark.length >= 2 && <Sparkline values={card.spark} color="#4E5BD6" height={20} className="w-12" />}
+          {
+            label: t("inFlightQueue"),
+            val: `${k?.in_flight ?? 0} / ${k?.waiting ?? 0}`,
+            sub: `${k?.calls_per_min ?? 0} ${t("callsPerMin")}`,
+            spark: cpmHistoryRef.current,
+          },
+          {
+            label: t("requests24h"),
+            val: (k?.calls_24h ?? 0).toLocaleString(),
+            sub: `${k?.calls_15m ?? 0} / 15m`,
+          },
+          {
+            label: t("decodeSpeed"),
+            val: `${k?.avg_decode_tok_s ?? 0}`,
+            unit: "tok/s",
+            sub: `${k?.avg_latency_ms ?? 0} ms`,
+          },
+          {
+            label: t("errorRate15m"),
+            val: `${k?.error_rate_15m ?? 0}%`,
+            sub: `${data?.recent_errors.length ?? 0} ${t("errors").toLowerCase()}`,
+          },
+          {
+            label: t("healthyMachines"),
+            val: `${k?.healthy_machines ?? 0} / ${k?.total_machines ?? 0}`,
+            sub: k?.litellm_healthy ? "LiteLLM :4000 UP" : "LiteLLM DOWN",
+          },
+          {
+            label: t("gpuVramUsed"),
+            val: `${k?.vram_used_gb ?? 0}`,
+            unit: `/ ${k?.vram_total_gb ?? 0} GB`,
+            sub: `${data?.gpus.length ?? 0} GPUs`,
+          },
+        ].map((cell) => (
+          <div key={cell.label} className="p-4 flex flex-col justify-between gap-2">
+            <div className="text-[11px] font-medium text-[#8A8A84] dark:text-[#71717A] truncate">
+              {cell.label}
             </div>
-            <div className="text-[11px] font-mono text-zinc-400 mt-1 tabular-nums">{card.sub}</div>
+            <div className="flex items-end justify-between gap-2">
+              <div className="flex items-baseline gap-1 min-w-0">
+                <OdometerNumber
+                  value={cell.val}
+                  className="text-[22px] sm:text-[24px] font-medium tracking-[-0.03em] text-[#111111] dark:text-[#F5F5F4] leading-none"
+                />
+                {cell.unit && (
+                  <span className="font-mono text-[11px] text-[#8A8A84] dark:text-[#71717A] truncate">
+                    {cell.unit}
+                  </span>
+                )}
+              </div>
+              {cell.spark && cell.spark.length >= 2 && (
+                <Sparkline values={cell.spark} color="#10B981" height={20} className="w-11" />
+              )}
+            </div>
+            <div className="text-[11px] font-mono tabular-nums text-[#8A8A84] dark:text-[#6E6E77] truncate">
+              {cell.sub}
+            </div>
           </div>
         ))}
       </div>
 
-      {/* Asymmetric 12-Col Bento: 8 Cols Morphing Pulse + Machines Table | 4 Cols GPU Rack + VRAM Gauge */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 space-y-4">
-          {/* Beacon Morphing Traffic Card */}
-          <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{t("trafficPulse")}</h2>
-              <div className="inline-flex rounded-lg bg-[#F1F3F6] dark:bg-[#1C202B] p-0.5 border border-zinc-200/70 dark:border-[#2A3042] text-xs">
+      {/* Asymmetric 8 + 4 Bento */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 space-y-5">
+          {/* Traffic & Throughput Pulse */}
+          <div className="surface-card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
+                {t("trafficPulse")}
+              </h2>
+              <div className="inline-flex rounded-lg bg-[#F5F5F3] dark:bg-[#161619] p-0.5 border border-[#EAEAE6] dark:border-white/[0.06] text-[12px]">
                 <button
                   type="button"
                   onClick={() => setPulseMetric("calls")}
-                  className={`px-2.5 py-1 rounded-md font-medium ${
-                    pulseMetric === "calls" ? "bg-white dark:bg-[#151821] text-brand dark:text-[#8C98F8] shadow-sm" : "text-zinc-500"
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    pulseMetric === "calls"
+                      ? "bg-white dark:bg-[#222226] text-[#111111] dark:text-[#F5F5F4] shadow-sm"
+                      : "text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-white"
                   }`}
                 >
                   {t("callsPerMin")}
@@ -170,121 +227,194 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
                 <button
                   type="button"
                   onClick={() => setPulseMetric("vram")}
-                  className={`px-2.5 py-1 rounded-md font-medium ${
-                    pulseMetric === "vram" ? "bg-white dark:bg-[#151821] text-brand dark:text-[#8C98F8] shadow-sm" : "text-zinc-500"
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    pulseMetric === "vram"
+                      ? "bg-white dark:bg-[#222226] text-[#111111] dark:text-[#F5F5F4] shadow-sm"
+                      : "text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-white"
                   }`}
                 >
                   VRAM %
                 </button>
               </div>
             </div>
-            <div className="h-44">
+
+            <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={morphSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? "#252A38" : "#E4E4E7"} />
-                  <XAxis dataKey="minute" tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#71717A" }} />
-                  <YAxis tick={{ fontSize: 11, fill: isDark ? "#A1A1AA" : "#71717A" }} />
+                  <defs>
+                    <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={pulseStroke} stopOpacity={isDark ? 0.16 : 0.12} />
+                      <stop offset="100%" stopColor={pulseStroke} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    vertical={false}
+                    stroke={isDark ? "rgba(255,255,255,0.06)" : "#EFEFEA"}
+                  />
+                  <XAxis
+                    dataKey="minute"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fontSize: 11, fill: isDark ? "#71717A" : "#8A8A84", fontFamily: "Geist Mono" }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    width={36}
+                    tick={{ fontSize: 11, fill: isDark ? "#71717A" : "#8A8A84", fontFamily: "Geist Mono" }}
+                  />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: isDark ? "#14161B" : "#FFFFFF",
-                      borderColor: isDark ? "#2E3444" : "#E4E4E7",
-                      borderRadius: "0.75rem",
+                      backgroundColor: isDark ? "#161619" : "#111111",
+                      borderColor: isDark ? "rgba(255,255,255,0.1)" : "#111111",
+                      color: "#F5F5F4",
+                      borderRadius: "0.5rem",
                       fontSize: "12px",
+                      fontFamily: "Geist Mono",
                     }}
+                    itemStyle={{ color: "#F5F5F4" }}
+                    labelStyle={{ color: "#A1A1AA" }}
                   />
-                  <Area type="monotone" dataKey="value" stroke="#4E5BD6" fill="#4E5BD6" fillOpacity={0.16} strokeWidth={2} />
+                  <Area
+                    type="monotone"
+                    dataKey="value"
+                    stroke={pulseStroke}
+                    fill={`url(#${gradId})`}
+                    strokeWidth={1.75}
+                    activeDot={{ r: 3.5, strokeWidth: 0, fill: pulseStroke }}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
 
           {/* Active Machines Table */}
-          <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] overflow-hidden">
-            <div className="px-4 py-3 border-b border-zinc-100 dark:border-[#252A38] flex items-center justify-between">
-              <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{t("activeLlmMachines")}</h2>
-              <span className="text-xs font-mono text-zinc-400">2s live</span>
+          <div className="surface-card overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#EAEAE6] dark:border-white/[0.06] flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
+                {t("activeLlmMachines")}
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#8A8A84] dark:text-[#6E6E77]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] live-dot" />
+                2s live
+              </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-[13px] min-w-[600px]">
-                <thead className="bg-[#F1F3F6] dark:bg-[#1C202B] text-zinc-500 dark:text-zinc-400 text-[11px] uppercase tracking-[0.06em]">
+                <thead className="table-head">
                   <tr>
-                    <th className="px-4 py-2.5">{t("machine")}</th>
-                    <th className="px-4 py-2.5">{t("status")}</th>
-                    <th className="px-4 py-2.5">{t("slots")}</th>
-                    <th className="px-4 py-2.5">KV Cache</th>
-                    <th className="px-4 py-2.5">{t("decode")}</th>
-                    <th className="px-4 py-2.5">15m</th>
+                    <th className="px-5 py-2.5 font-medium">{t("machine")}</th>
+                    <th className="px-4 py-2.5 font-medium">{t("status")}</th>
+                    <th className="px-4 py-2.5 font-medium">{t("slots")}</th>
+                    <th className="px-4 py-2.5 font-medium">KV Cache</th>
+                    <th className="px-4 py-2.5 font-medium">{t("decode")}</th>
+                    <th className="px-5 py-2.5 font-medium text-right">15m</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-[#252A38]">
-                  {(data?.machines || []).map((m) => (
-                    <tr key={m.id} className="hover:bg-zinc-50/80 dark:hover:bg-[#1C202B]/70">
-                      <td className="px-4 py-2.5">
-                        <div className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full" style={{ backgroundColor: m.color }} />
-                          {m.name}
-                        </div>
-                        <div className="text-[11px] text-zinc-400 font-mono">{m.host}</div>
-                      </td>
-                      <td className="px-4 py-2.5"><StatusBadge status={m.status} /></td>
-                      <td className="px-4 py-2.5 font-mono tabular-nums">{m.busy_slots}/{m.total_slots}</td>
-                      <td className="px-4 py-2.5 font-mono tabular-nums">{m.kv_cache_pct}%</td>
-                      <td className="px-4 py-2.5 font-mono tabular-nums">{m.decode_tok_s} tok/s</td>
-                      <td className="px-4 py-2.5 font-mono tabular-nums">
-                        {m.calls_15m} {m.failed_15m > 0 && <span className="text-[#E11D48]">({m.failed_15m} err)</span>}
-                      </td>
-                    </tr>
-                  ))}
+                <tbody className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
+                  {(data?.machines || []).map((m) => {
+                    const slotRatio = m.total_slots > 0 ? Math.min(100, (m.busy_slots / m.total_slots) * 100) : 0;
+                    return (
+                      <tr
+                        key={m.id}
+                        className="hover:bg-[#FAFAFA] dark:hover:bg-white/[0.02] transition-colors"
+                      >
+                        <td className="px-5 py-3">
+                          <div className="font-medium text-[#111111] dark:text-[#F5F5F4] flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+                            <span>{m.name}</span>
+                          </div>
+                          <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77] font-mono mt-0.5 pl-4">
+                            {m.host}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusBadge status={m.status} />
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-[12px]">
+                          <div className="flex items-center gap-2">
+                            <span>
+                              {m.busy_slots}/{m.total_slots}
+                            </span>
+                            <div className="w-10 h-1 rounded-full bg-[#EAEAE6] dark:bg-white/[0.08] overflow-hidden">
+                              <div
+                                className="h-full bg-[#10B981] rounded-full transition-all"
+                                style={{ width: `${slotRatio}%` }}
+                              />
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-[#575753] dark:text-[#A1A1AA]">
+                          {m.kv_cache_pct}%
+                        </td>
+                        <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-[#111111] dark:text-[#F5F5F4]">
+                          {m.decode_tok_s} tok/s
+                        </td>
+                        <td className="px-5 py-3 font-mono tabular-nums text-[12px] text-right">
+                          {m.calls_15m}
+                          {m.failed_15m > 0 && (
+                            <span className="text-[#E11D48] ml-1.5">({m.failed_15m} err)</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
 
-        {/* 4 Cols: GPU Hardware Rack + Arc Gauge */}
-        <div className="lg:col-span-4 bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] p-4 space-y-4 h-fit">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{t("localGpuRack")}</h2>
-            <span className="text-xs font-mono text-zinc-400">{data?.gpus.length ?? 0} GPUs</span>
+        {/* 4 Cols: Flat Hairline-Divided GPU Hardware Rack */}
+        <div className="lg:col-span-4 surface-card overflow-hidden h-fit">
+          <div className="px-5 py-3.5 border-b border-[#EAEAE6] dark:border-white/[0.06] flex items-center justify-between">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
+              {t("localGpuRack")}
+            </h2>
+            <span className="text-[11px] font-mono text-[#8A8A84] dark:text-[#6E6E77]">
+              {data?.gpus.length ?? 0} GPUs
+            </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-[#F1F3F6] dark:bg-[#1C202B] border border-zinc-200/70 dark:border-[#2A3042] flex justify-center">
+          <div className="p-5 border-b border-[#EAEAE6] dark:border-white/[0.06] bg-[#FAFAFA]/60 dark:bg-white/[0.015] flex justify-center">
             <ArcGauge
               percent={vramPct}
               label={t("clusterVramGauge")}
               sublabel={`${k?.vram_used_gb ?? 0} / ${k?.vram_total_gb ?? 0} GB`}
-              size={140}
+              size={144}
             />
           </div>
 
-          <div className="space-y-2.5">
+          <div className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
             {(data?.gpus || []).map((g) => (
-              <div
-                key={g.index}
-                className="p-2.5 rounded-xl border border-zinc-200/80 dark:border-[#252A38] bg-[#F7F8FA] dark:bg-[#1C202B]/70 space-y-1.5"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                    GPU {g.index} · {g.name.replace("NVIDIA GeForce ", "")}
+              <div key={g.index} className="px-5 py-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-medium text-[#111111] dark:text-[#F5F5F4]">
+                    GPU {g.index} · {g.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}
                   </span>
-                  <span className="font-mono text-zinc-500 dark:text-zinc-400 tabular-nums">
+                  <span className="font-mono text-[11px] text-[#575753] dark:text-[#A1A1AA] tabular-nums">
                     {g.temperature_c}°C · {g.power_draw_w}W
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-2 bg-zinc-200 dark:bg-[#14161B] rounded-full overflow-hidden">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex-1 h-1.5 bg-[#EAEAE6] dark:bg-white/[0.08] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-brand rounded-full transition-all"
+                      className={`h-full rounded-full transition-all ${vramBarColor(g.memory_percent)}`}
                       style={{ width: `${Math.min(100, g.memory_percent)}%` }}
                     />
                   </div>
-                  <Sparkline values={gpuHistoryRef.current[g.index] || [g.memory_percent]} color="#16A34A" height={18} className="w-14" />
+                  <Sparkline
+                    values={gpuHistoryRef.current[g.index] || [g.memory_percent]}
+                    color={g.memory_percent >= 90 ? "#E11D48" : g.memory_percent >= 75 ? "#D97706" : "#10B981"}
+                    height={16}
+                    className="w-12"
+                  />
                 </div>
-                <div className="flex justify-between font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                <div className="flex justify-between font-mono text-[11px] text-[#8A8A84] dark:text-[#6E6E77] tabular-nums">
                   <span>
                     {(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB ({g.memory_percent}%)
                   </span>
-                  <span>SM: {g.utilization_percent}%</span>
+                  <span>SM {g.utilization_percent}%</span>
                 </div>
               </div>
             ))}
@@ -293,23 +423,37 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
       </div>
 
       {/* Recent Errors */}
-      <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] overflow-hidden">
-        <div className="px-4 py-3 border-b border-zinc-100 dark:border-[#252A38]">
-          <h2 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-100">{t("recentErrors")}</h2>
+      <div className="surface-card overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#EAEAE6] dark:border-white/[0.06]">
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4]">
+            {t("recentErrors")}
+          </h2>
         </div>
         {(data?.recent_errors || []).length === 0 ? (
-          <div className="p-6 text-center text-xs text-zinc-400">{t("noRecentErrors")}</div>
+          <div className="px-5 py-8 flex items-center justify-center gap-2 text-[12.5px] text-[#8A8A84] dark:text-[#6E6E77]">
+            <CheckCircle2 className="w-4 h-4 text-[#10B981]" strokeWidth={1.6} />
+            <span>{t("noRecentErrors")}</span>
+          </div>
         ) : (
-          <div className="divide-y divide-zinc-100 dark:divide-[#252A38]">
+          <div className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
             {data?.recent_errors.map((err) => (
-              <div key={err.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="min-w-0 flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-zinc-500">{err.timestamp.slice(11, 19)}</span>
-                  <span className="font-semibold text-zinc-800 dark:text-zinc-200">{err.requested_model}</span>
+              <div
+                key={err.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-[12px] hover:bg-[#FAFAFA] dark:hover:bg-white/[0.02]"
+              >
+                <div className="min-w-0 flex flex-wrap items-center gap-2.5">
+                  <span className="font-mono text-[#8A8A84] dark:text-[#6E6E77]">
+                    {err.timestamp.slice(11, 19)}
+                  </span>
+                  <span className="font-medium text-[#111111] dark:text-[#F5F5F4]">
+                    {err.requested_model}
+                  </span>
                   <StatusBadge status={err.error_category || String(err.status_code)} />
-                  <span className="text-zinc-600 dark:text-zinc-400 truncate max-w-[60ch]">{err.error_cause || err.error_message}</span>
+                  <span className="text-[#575753] dark:text-[#A1A1AA] truncate max-w-[60ch]">
+                    {err.error_cause || err.error_message}
+                  </span>
                 </div>
-                <span className="text-zinc-400 font-mono">{err.api_key_alias}</span>
+                <span className="text-[#8A8A84] dark:text-[#6E6E77] font-mono">{err.api_key_alias}</span>
               </div>
             ))}
           </div>

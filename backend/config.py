@@ -81,8 +81,23 @@ def get_ingest_secret() -> str:
     return _load_or_create_secret("GATEWAY_INGEST_SECRET", ".ingest_secret")
 
 
+def _strip_env_value(raw: str) -> str:
+    val = raw.strip()
+    if not val:
+        return ""
+    if val[0] in ('"', "'"):
+        quote = val[0]
+        end_idx = val.find(quote, 1)
+        if end_idx != -1:
+            return val[1:end_idx].strip()
+        return val[1:].strip()
+    if "#" in val:
+        val = val.split("#", 1)[0]
+    return val.strip()
+
+
 def get_litellm_master_key() -> str:
-    val = os.environ.get("LITELLM_MASTER_KEY", "").strip()
+    val = _strip_env_value(os.environ.get("LITELLM_MASTER_KEY", ""))
     if val:
         return val
     if ENV_FILE_PATH.exists():
@@ -93,7 +108,7 @@ def get_litellm_master_key() -> str:
                     continue
                 k, v = line.split("=", 1)
                 if k.strip() == "LITELLM_MASTER_KEY":
-                    return v.strip().strip('"').strip("'")
+                    return _strip_env_value(v)
         except OSError:
             pass
     return ""

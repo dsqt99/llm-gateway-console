@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 18" />
   <img src="https://img.shields.io/badge/TypeScript-5.6-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/LiteLLM-Proxy-4E5BD6?style=flat-square" alt="LiteLLM" />
+  <img src="https://img.shields.io/badge/LiteLLM-Proxy-0D9488?style=flat-square" alt="LiteLLM" />
   <img src="https://img.shields.io/badge/vLLM-Cluster-16A34A?style=flat-square" alt="vLLM" />
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
 </p>
@@ -60,9 +60,13 @@ While LiteLLM handles OpenAI-compatible routing and fallback across upstream end
     </td>
   </tr>
   <tr>
-    <td colspan="2">
+    <td width="50%">
       <strong>Performance &amp; Latency Analytics</strong><br />
       <img src="docs/screenshots/performance-dark.png" alt="Performance &amp; Latency Analytics" />
+    </td>
+    <td width="50%">
+      <strong>Virtual API Keys (RPM / TPM / Scopes)</strong><br />
+      <img src="docs/screenshots/api-keys-dark.png" alt="Virtual API Keys Management" />
     </td>
   </tr>
 </table>
@@ -88,12 +92,12 @@ While LiteLLM handles OpenAI-compatible routing and fallback across upstream end
 ### LiteLLM Control Plane
 - **Upstreams & `litellm_config.yaml` Sync:** Auto-bootstraps machines, upstreams, and routing rules from `litellm_config.yaml` on initial startup and lets admins manage upstream targets, capabilities (`vision`, `tools`, `reasoning`), token limits, and parallelism.
 - **Routing Rules:** Configure `simple-shuffle`, `least-busy`, `latency-based-routing`, `usage-based-routing-v2`, and `primary-with-fallback` policies.
-- **Virtual API Keys:** Issue and toggle gateway keys with per-key RPM/TPM quotas and allowed-model scopes.
-- **Benchmarks & SDK Connect:** Run quick latency/throughput benchmark jobs across models and copy ready-to-use OpenAI SDK / `curl` connection snippets.
+- **Virtual API Keys:** Create and edit gateway keys using an interactive upstream model picker (`All models (*)` or per-model/custom alias scopes), **RPM & TPM** rate-limit inputs with quick presets, and instant active/disabled toggling.
+- **Benchmarks & SDK Connect:** Upstream-aware model selector prioritizing healthy `chat` models, inline per-run error diagnostics for TTFT / `tok/s` benchmarks, and copy-ready OpenAI SDK / `curl` connection snippets.
 
 ### Analytics, UX & Security
 - **Pages Included:** Overview, Performance, Usage, Live Map, Routing Rules, Requests Log, Upstreams, Machines, Benchmarks, API Keys, Connect, Users & Roles, Audit Log, Account, and Settings.
-- **Responsive Modern UI:** Built with React + Tailwind CSS, self-hosted `Geist` & `Geist Mono` fonts, Light & Dark themes, built-in **English / Vietnamese (`EN / VI`)** toggle, and a `⌘K` / `Ctrl+K` Command Palette.
+- **Architectural Monochrome Minimalism UI:** Built with React + Tailwind CSS featuring **Alabaster Studio (Light)** and **Obsidian Carbon (Dark)** themes, a 4-group collapsible sidebar paired with a sticky top utility bar, dot-grid Live Map canvas, React Portal modals/drawers, self-hosted `Geist` & `Geist Mono` fonts, **English / Vietnamese (`EN / VI`)** toggle, and a `⌘K` / `Ctrl+K` Command Palette.
 - **Hardened by Default:** SQLite WAL storage (zero external database required), RBAC (`Users & Roles`), immutable admin `Audit Log`, `HttpOnly` / `SameSite` session cookies (auto-upgraded to `__Host-` prefix when `COOKIE_SECURE=true`), `X-CSRF-Token` validation, sliding-window rate limiting, and strict Content Security Policy (`default-src 'self'`).
 
 ---
@@ -308,7 +312,7 @@ llm-gateway-console/
 │   ├── public/              # Brand SVG/ICO/PNG favicons & web manifest
 │   ├── src/
 │   │   ├── api/client.ts    # Typed REST & WebSocket client with CSRF support
-│   │   ├── components/      # Sidebar, CommandPalette, Sparkline, StatusBadge, ...
+│   │   ├── components/      # Sidebar, BrandMark, Portal, CommandPalette, Sparkline, ...
 │   │   ├── pages/           # 16 console views (LiveMap, Overview, Upstreams, ...)
 │   │   ├── i18n.tsx         # EN / VI translations & theme context
 │   │   ├── types.ts         # Shared telemetry & gateway API types

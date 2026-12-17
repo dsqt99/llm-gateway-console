@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Trash2, UploadCloud } from "lucide-react";
+import { Plus, Trash2, UploadCloud, X } from "lucide-react";
 import { apiFetch } from "../api/client";
 import { ConfirmModal } from "../components/ConfirmModal";
+import { Portal } from "../components/Portal";
 import { TableSkeleton } from "../components/Skeleton";
 import { StatusBadge } from "../components/StatusBadge";
 import { useI18n } from "../i18n";
@@ -38,6 +39,15 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
     load().catch(() => setLoaded(true));
   }, []);
 
+  useEffect(() => {
+    if (!modalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalOpen]);
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     await apiFetch("/api/upstreams", {
@@ -68,30 +78,32 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   if (!loaded) return <TableSkeleton rows={6} />;
 
   return (
-    <div className="space-y-4 cascade-in">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 cascade-in">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(1.1875rem,1.5vw,1.375rem)] font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-[clamp(1.375rem,2vw,1.625rem)] font-semibold text-[#111111] dark:text-[#F5F5F4] tracking-[-0.03em] leading-[1.15]">
             {t("upstreamsTitle")}
           </h1>
-          <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{t("upstreamsSubtitle")}</p>
+          <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA] mt-1 max-w-[65ch]">
+            {t("upstreamsSubtitle")}
+          </p>
         </div>
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={handleSync}
-              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg border border-zinc-200 dark:border-[#252A38] bg-white dark:bg-[#151821] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-[#1C202B]"
+              className="btn-secondary px-3 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[12px]"
             >
-              <UploadCloud className="w-3.5 h-3.5 text-brand" />
+              <UploadCloud className="w-3.5 h-3.5 text-[#0D9488] dark:text-[#2DD4BF]" strokeWidth={1.6} />
               {t("syncConfig")}
             </button>
             <button
               type="button"
               onClick={() => setModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 rounded-lg bg-brand hover:bg-brand-hover text-white text-xs font-medium"
+              className="btn-primary px-3.5 py-2 sm:py-1.5 min-h-[44px] sm:min-h-0 text-[12px]"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" strokeWidth={1.6} />
               {t("addUpstream")}
             </button>
           </div>
@@ -99,51 +111,73 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
       </div>
 
       {msg && (
-        <div className="p-3 rounded-xl bg-[#ECFDF3] dark:bg-emerald-950/40 border border-[#BBF7D0] dark:border-emerald-800/50 text-xs text-[#15803D] dark:text-emerald-300 flex justify-between">
+        <div className="p-3.5 rounded-xl bg-[#ECFDF5] dark:bg-emerald-500/10 border border-[#A7F3D0] dark:border-emerald-500/25 text-[12px] text-[#047857] dark:text-emerald-300 flex justify-between items-center gap-2">
           <span className="font-mono">{msg}</span>
-          <button type="button" onClick={() => setMsg(null)} className="underline">{t("close")}</button>
+          <button type="button" onClick={() => setMsg(null)} className="underline">
+            {t("close")}
+          </button>
         </div>
       )}
 
-      <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] overflow-hidden">
+      <div className="surface-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[700px]">
-            <thead className="bg-[#F1F3F6] dark:bg-[#1C202B] text-zinc-500 uppercase tracking-[0.06em]">
+          <table className="w-full text-left text-[12px] min-w-[700px]">
+            <thead className="table-head">
               <tr>
-                <th className="px-4 py-2.5">{t("model")}</th>
-                <th className="px-4 py-2.5">Upstream Target</th>
-                <th className="px-4 py-2.5">{t("machine")}</th>
-                <th className="px-4 py-2.5">Mode</th>
-                <th className="px-4 py-2.5">Capabilities</th>
-                <th className="px-4 py-2.5">Max Parallel</th>
-                {canEdit && <th className="px-4 py-2.5 text-right">{t("actions")}</th>}
+                <th className="px-5 py-2.5 font-medium">{t("model")}</th>
+                <th className="px-4 py-2.5 font-medium">Upstream Target</th>
+                <th className="px-4 py-2.5 font-medium">{t("machine")}</th>
+                <th className="px-4 py-2.5 font-medium">Mode</th>
+                <th className="px-4 py-2.5 font-medium">Capabilities</th>
+                <th className="px-4 py-2.5 font-medium">Max Parallel</th>
+                {canEdit && <th className="px-5 py-2.5 font-medium text-right">{t("actions")}</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-[#252A38]">
+            <tbody className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
               {upstreams.map((u) => (
-                <tr key={u.id} className="hover:bg-zinc-50/70 dark:hover:bg-[#1C202B]/60">
-                  <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{u.model_name}</td>
-                  <td className="px-4 py-3 font-mono">
-                    <div className="text-zinc-700 dark:text-zinc-300">{u.upstream_model}</div>
-                    <div className="text-[11px] text-zinc-400">{u.api_base}</div>
+                <tr key={u.id} className="hover:bg-[#FAFAFA] dark:hover:bg-white/[0.02] transition-colors">
+                  <td className="px-5 py-3.5 font-medium text-[#111111] dark:text-[#F5F5F4]">{u.model_name}</td>
+                  <td className="px-4 py-3.5 font-mono">
+                    <div className="text-[#111111] dark:text-[#F5F5F4]">{u.upstream_model}</div>
+                    <div className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">{u.api_base}</div>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="text-zinc-800 dark:text-zinc-200">{u.machine_name || "--"}</div>
-                    <div className="mt-0.5"><StatusBadge status={u.machine_status} /></div>
-                  </td>
-                  <td className="px-4 py-3 font-mono uppercase text-[11px] text-zinc-500">{u.mode}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {u.supports_vision && <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 text-[10px]">vision</span>}
-                      {u.supports_tools && <span className="px-1.5 py-0.5 rounded bg-brand-soft dark:bg-brand/20 text-brand dark:text-[#A5B4FC] text-[10px]">tools</span>}
-                      {u.supports_reasoning && <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#1C202B] text-zinc-700 dark:text-zinc-300 text-[10px]">reasoning</span>}
+                  <td className="px-4 py-3.5">
+                    <div className="text-[#111111] dark:text-[#F5F5F4]">{u.machine_name || "--"}</div>
+                    <div className="mt-1">
+                      <StatusBadge status={u.machine_status} />
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-mono tabular-nums">{u.max_parallel_requests}</td>
+                  <td className="px-4 py-3.5 font-mono uppercase text-[11px] text-[#575753] dark:text-[#A1A1AA]">
+                    {u.mode}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <div className="flex flex-wrap gap-1">
+                      {u.supports_vision && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-[#F5F5F3] dark:bg-white/[0.05] border border-[#E4E4E0] dark:border-white/[0.09] text-[#575753] dark:text-[#A1A1AA] font-mono text-[10.5px]">
+                          vision
+                        </span>
+                      )}
+                      {u.supports_tools && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-[#F0FDFA] dark:bg-[#0D9488]/15 border border-[#99F6E4] dark:border-[#2DD4BF]/30 text-[#0F766E] dark:text-[#5EEAD4] font-mono text-[10.5px]">
+                          tools
+                        </span>
+                      )}
+                      {u.supports_reasoning && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-[#F5F5F3] dark:bg-white/[0.05] border border-[#E4E4E0] dark:border-white/[0.09] text-[#111111] dark:text-[#F5F5F4] font-mono text-[10.5px]">
+                          reasoning
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5 font-mono tabular-nums">{u.max_parallel_requests}</td>
                   {canEdit && (
-                    <td className="px-4 py-3 text-right">
-                      <button type="button" onClick={() => setDelTarget(u)} className="p-1.5 text-zinc-400 hover:text-[#E11D48]">
-                        <Trash2 className="w-4 h-4" />
+                    <td className="px-5 py-3.5 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setDelTarget(u)}
+                        className="p-1.5 text-[#8A8A84] hover:text-[#E11D48] transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.6} />
                       </button>
                     </td>
                   )}
@@ -155,35 +189,80 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 backdrop-blur-[2px] p-4">
-          <div className="bg-white dark:bg-[#151821] rounded-2xl border border-zinc-200 dark:border-[#252A38] shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 cascade-in">
-            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-3">{t("addUpstream")}</h3>
-            <form onSubmit={handleAdd} className="space-y-3 text-sm">
+        <Portal>
+          <div
+            onClick={() => setModalOpen(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 dark:bg-black/70 backdrop-blur-[2px] p-4"
+          >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="surface-card max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl cascade-in"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[15px] font-semibold text-[#111111] dark:text-[#F5F5F4]">{t("addUpstream")}</h3>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="p-1 text-[#8A8A84] hover:text-[#111111] dark:hover:text-[#F5F5F4]"
+              >
+                <X className="w-4 h-4" strokeWidth={1.6} />
+              </button>
+            </div>
+            <form onSubmit={handleAdd} className="space-y-3.5 text-[13px]">
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("model")}</label>
-                <input value={modelName} onChange={(e) => setModelName(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" placeholder="my-llm-model" />
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  {t("model")}
+                </label>
+                <input
+                  value={modelName}
+                  onChange={(e) => setModelName(e.target.value)}
+                  required
+                  className="input-field"
+                  placeholder="my-llm-model"
+                />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Upstream Model</label>
-                <input value={upstreamModel} onChange={(e) => setUpstreamModel(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="hosted_vllm/org/model-name" />
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  Upstream Model
+                </label>
+                <input
+                  value={upstreamModel}
+                  onChange={(e) => setUpstreamModel(e.target.value)}
+                  className="input-field font-mono text-xs"
+                  placeholder="hosted_vllm/org/model-name"
+                />
               </div>
               <div>
-                <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">API Base URL</label>
-                <input value={apiBase} onChange={(e) => setApiBase(e.target.value)} required className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B] font-mono text-xs" placeholder="http://vllm-worker:8000/v1" />
+                <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                  API Base URL
+                </label>
+                <input
+                  value={apiBase}
+                  onChange={(e) => setApiBase(e.target.value)}
+                  required
+                  className="input-field font-mono text-xs"
+                  placeholder="http://vllm-worker:8000/v1"
+                />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">{t("machine")}</label>
-                  <select value={machineId} onChange={(e) => setMachineId(e.target.value)} className="w-full px-2 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]">
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    {t("machine")}
+                  </label>
+                  <select value={machineId} onChange={(e) => setMachineId(e.target.value)} className="input-field px-2">
                     <option value="">Auto</option>
                     {machines.map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Mode</label>
-                  <select value={mode} onChange={(e) => setMode(e.target.value)} className="w-full px-2 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]">
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    Mode
+                  </label>
+                  <select value={mode} onChange={(e) => setMode(e.target.value)} className="input-field px-2">
                     <option value="chat">chat</option>
                     <option value="embedding">embedding</option>
                     <option value="rerank">rerank</option>
@@ -191,17 +270,33 @@ export const UpstreamsPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1">Max Parallel</label>
-                  <input type="number" value={maxParallel} onChange={(e) => setMaxParallel(Number(e.target.value))} className="w-full px-2 py-2 rounded-lg border border-zinc-200 dark:border-[#2A3042] bg-white dark:bg-[#1C202B]" />
+                  <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
+                    Max Parallel
+                  </label>
+                  <input
+                    type="number"
+                    value={maxParallel}
+                    onChange={(e) => setMaxParallel(Number(e.target.value))}
+                    className="input-field px-2 font-mono"
+                  />
                 </div>
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setModalOpen(false)} className="px-3.5 py-2 sm:py-1.5 rounded-lg border border-zinc-200 dark:border-[#2A3042]">{t("cancel")}</button>
-                <button type="submit" className="px-4 py-2 sm:py-1.5 rounded-lg bg-brand hover:bg-brand-hover text-white font-medium">{t("save")}</button>
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#EAEAE6] dark:border-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="btn-secondary px-3.5 py-2 sm:py-1.5 text-[13px]"
+                >
+                  {t("cancel")}
+                </button>
+                <button type="submit" className="btn-primary px-4 py-2 sm:py-1.5 text-[13px]">
+                  {t("save")}
+                </button>
               </div>
             </form>
           </div>
         </div>
+        </Portal>
       )}
 
       <ConfirmModal
