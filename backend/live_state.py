@@ -401,12 +401,13 @@ class LiveStateManager:
                 "decode_tok_s": round(float(live_tok_s or 0.0), 1),
                 "kv_cache_pct": round(float(tel.get("kv_cache_pct") or 0.0), 1),
                 "probe_latency_ms": tel.get("probe_latency_ms"),
-                "loaded_models": tel.get("loaded_models") or machine_to_models.get(mid, []),
+                "loaded_models": [] if is_offline else (tel.get("loaded_models") or machine_to_models.get(mid, [])),
                 "gpus": attached_gpus,
                 "is_idle": not is_active_now,
                 "is_offline": is_offline,
                 "is_virtual": False,
                 "docker_status": tel.get("docker_status", ""),
+                "docker_exists": bool(tel.get("docker_exists", False)),
                 "notes": md.get("notes", ""),
             })
 

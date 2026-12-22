@@ -271,6 +271,12 @@ const DICT = {
     settingsTitle: "Settings",
     settingsSubtitle: "Gateway endpoints, telemetry thresholds, and retention policy",
     saveSettings: "Save Settings",
+    disableMachine: "Disable machine",
+    enableMachine: "Enable machine",
+    showDisabled: "Show disabled",
+    hideDisabled: "Hide disabled",
+    containerMissing: "Container missing",
+    disabledMachines: "Disabled",
   },
   vi: {
     brandTitle: "Router",
@@ -523,6 +529,12 @@ const DICT = {
     settingsTitle: "Cài đặt",
     settingsSubtitle: "Địa chỉ cổng gateway, ngưỡng cảnh báo và thời gian lưu trữ log",
     saveSettings: "Lưu cài đặt",
+    disableMachine: "Tắt máy khỏi giám sát",
+    enableMachine: "Bật lại giám sát",
+    showDisabled: "Hiện máy đã tắt",
+    hideDisabled: "Ẩn máy đã tắt",
+    containerMissing: "Không có container",
+    disabledMachines: "Đã tắt",
   },
 } as const;
 

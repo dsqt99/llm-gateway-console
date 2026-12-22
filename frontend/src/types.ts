@@ -60,6 +60,7 @@ export interface LiveMachineNode {
   is_offline?: boolean;
   is_virtual?: boolean;
   docker_status?: string;
+  docker_exists?: boolean;
   notes?: string;
 }
 

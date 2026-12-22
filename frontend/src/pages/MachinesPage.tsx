@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Activity, Plus, Power, RotateCw, Trash2, X } from "lucide-react";
+import { Activity, Eye, EyeOff, Plus, Power, RotateCw, Trash2, X } from "lucide-react";
 import { apiFetch } from "../api/client";
 import { ArcGauge } from "../components/ArcGauge";
 import { ConfirmModal } from "../components/ConfirmModal";
@@ -31,6 +31,7 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const [probeMsg, setProbeMsg] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ machine: MachineRecord; action: "start" | "stop" | "restart" } | null>(null);
   const [delTarget, setDelTarget] = useState<MachineRecord | null>(null);
+  const [showDisabled, setShowDisabled] = useState(false);
   const gpuHistRef = useRef<Record<number, number[]>>({});
 
   const canEdit = user.role === "admin" || user.role === "operator";
@@ -92,6 +93,148 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
       res.ok
         ? `Probe ${m.name}: OK (${res.latency_ms} ms) — ${(res.models || []).join(", ") || "none"}`
         : `Probe ${m.name}: FAILED (${res.error || "unreachable"})`
+    );
+  };
+
+  const handleToggleEnabled = async (m: MachineRecord) => {
+    await apiFetch(`/api/machines/${m.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ enabled: !m.enabled }),
+    });
+    await load();
+  };
+
+  const activeMachines = machines.filter((m) => m.enabled);
+  const disabledMachines = machines.filter((m) => !m.enabled);
+
+  const renderMachineCard = (m: MachineRecord) => {
+    const slotsToRender = Math.min(20, Math.max(4, m.max_slots));
+    const missingContainer = Boolean(m.docker_container && m.docker_exists === false);
+    const canDelete = canEdit && (!m.docker_container || missingContainer || m.status === "Offline" || !m.enabled);
+    return (
+      <div
+        key={m.id}
+        className={`surface-card p-5 space-y-4 ${!m.enabled ? "opacity-65" : ""}`}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
+              <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4] truncate">
+                {m.name}
+              </h3>
+              <StatusBadge status={m.enabled ? m.status : "Disabled"} />
+              {missingContainer && (
+                <span className="px-1.5 py-0.5 rounded-md bg-[#F5F5F3] dark:bg-white/[0.06] border border-[#E4E4E0] dark:border-white/[0.1] text-[#787774] dark:text-[#A1A1AA] font-mono text-[10.5px]">
+                  {t("containerMissing")}
+                </span>
+              )}
+            </div>
+            <div className="text-[11.5px] font-mono text-[#8A8A84] dark:text-[#6E6E77] mt-1 truncate">
+              {m.host}
+            </div>
+            {m.notes && (
+              <div className="text-[12px] text-[#575753] dark:text-[#A1A1AA] mt-0.5">{m.notes}</div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {m.enabled && (
+              <button
+                type="button"
+                onClick={() => handleProbe(m)}
+                title="Probe /health & /v1/models"
+                className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
+              >
+                <Activity className="w-3.5 h-3.5" strokeWidth={1.6} />
+              </button>
+            )}
+            {canEdit && m.docker_container && m.docker_exists && m.enabled && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction({ machine: m, action: "restart" })}
+                  title={`Restart ${m.docker_container}`}
+                  className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
+                >
+                  <RotateCw className="w-3.5 h-3.5" strokeWidth={1.6} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmAction({
+                      machine: m,
+                      action: m.status === "Offline" ? "start" : "stop",
+                    })
+                  }
+                  title={m.status === "Offline" ? "Start container" : "Stop container"}
+                  className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
+                >
+                  <Power className="w-3.5 h-3.5" strokeWidth={1.6} />
+                </button>
+              </>
+            )}
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => handleToggleEnabled(m)}
+                title={m.enabled ? t("disableMachine") : t("enableMachine")}
+                className="btn-secondary p-2 sm:p-1.5 text-[#8A8A84] hover:text-[#111111] dark:hover:text-[#F5F5F4] min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
+              >
+                {m.enabled ? (
+                  <EyeOff className="w-3.5 h-3.5" strokeWidth={1.6} />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" strokeWidth={1.6} />
+                )}
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => setDelTarget(m)}
+                title={t("remove")}
+                className="btn-secondary p-2 sm:p-1.5 text-[#8A8A84] hover:text-[#BE123C] dark:hover:text-rose-400 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
+              >
+                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#EAEAE6] dark:border-white/[0.06]">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {Array.from({ length: slotsToRender }).map((_, i) => (
+                <span
+                  key={i}
+                  className={`w-[9px] h-[9px] rounded-[2px] ${
+                    i < m.busy_slots
+                      ? "bg-[#10B981]"
+                      : "bg-[#F5F5F3] dark:bg-[#161619] border border-[#E4E4E0] dark:border-white/[0.09]"
+                  }`}
+                />
+              ))}
+            </div>
+            <div className="text-[11.5px] font-mono text-[#575753] dark:text-[#A1A1AA] tabular-nums">
+              {m.busy_slots}/{m.max_slots} {t("slots")} · {m.decode_tok_s} tok/s
+            </div>
+          </div>
+          <ArcGauge percent={m.kv_cache_pct} label="KV Cache" size={80} />
+        </div>
+
+        {m.loaded_models.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {m.loaded_models.map((mn) => (
+              <span
+                key={mn}
+                className="px-2 py-0.5 rounded-md bg-[#F5F5F3] dark:bg-[#161619] border border-[#EAEAE6] dark:border-white/[0.07] text-[#575753] dark:text-[#A1A1AA] font-mono text-[11px]"
+              >
+                {mn}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     );
   };
 
@@ -183,110 +326,28 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
 
       {/* Machines Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {machines.map((m) => {
-          const slotsToRender = Math.min(20, Math.max(4, m.max_slots));
-          return (
-            <div key={m.id} className="surface-card p-5 space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
-                    <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111] dark:text-[#F5F5F4] truncate">
-                      {m.name}
-                    </h3>
-                    <StatusBadge status={m.status} />
-                  </div>
-                  <div className="text-[11.5px] font-mono text-[#8A8A84] dark:text-[#6E6E77] mt-1 truncate">
-                    {m.host}
-                  </div>
-                  {m.notes && (
-                    <div className="text-[12px] text-[#575753] dark:text-[#A1A1AA] mt-0.5">{m.notes}</div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleProbe(m)}
-                    title="Probe /health & /v1/models"
-                    className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
-                  >
-                    <Activity className="w-3.5 h-3.5" strokeWidth={1.6} />
-                  </button>
-                  {canEdit && m.docker_container && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmAction({ machine: m, action: "restart" })}
-                        title={`Restart ${m.docker_container}`}
-                        className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
-                      >
-                        <RotateCw className="w-3.5 h-3.5" strokeWidth={1.6} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmAction({
-                            machine: m,
-                            action: m.status === "Offline" ? "start" : "stop",
-                          })
-                        }
-                        title={m.status === "Offline" ? "Start container" : "Stop container"}
-                        className="btn-secondary p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
-                      >
-                        <Power className="w-3.5 h-3.5" strokeWidth={1.6} />
-                      </button>
-                    </>
-                  )}
-                  {canEdit && !m.docker_container && (
-                    <button
-                      type="button"
-                      onClick={() => setDelTarget(m)}
-                      className="btn-secondary p-2 sm:p-1.5 text-[#8A8A84] hover:text-[#BE123C] dark:hover:text-rose-400 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#EAEAE6] dark:border-white/[0.06]">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-1">
-                    {Array.from({ length: slotsToRender }).map((_, i) => (
-                      <span
-                        key={i}
-                        className={`w-[9px] h-[9px] rounded-[2px] ${
-                          i < m.busy_slots
-                            ? "bg-[#10B981]"
-                            : "bg-[#F5F5F3] dark:bg-[#161619] border border-[#E4E4E0] dark:border-white/[0.09]"
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <div className="text-[11.5px] font-mono text-[#575753] dark:text-[#A1A1AA] tabular-nums">
-                    {m.busy_slots}/{m.max_slots} {t("slots")} · {m.decode_tok_s} tok/s
-                  </div>
-                </div>
-                <ArcGauge percent={m.kv_cache_pct} label="KV Cache" size={80} />
-              </div>
-
-              {m.loaded_models.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {m.loaded_models.map((mn) => (
-                    <span
-                      key={mn}
-                      className="px-2 py-0.5 rounded-md bg-[#F5F5F3] dark:bg-[#161619] border border-[#EAEAE6] dark:border-white/[0.07] text-[#575753] dark:text-[#A1A1AA] font-mono text-[11px]"
-                    >
-                      {mn}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {activeMachines.map(renderMachineCard)}
       </div>
+
+      {disabledMachines.length > 0 && (
+        <div className="space-y-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setShowDisabled((v) => !v)}
+            className="inline-flex items-center gap-2 text-[12px] font-medium text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-[#F5F5F4] transition-colors"
+          >
+            {showDisabled ? <EyeOff className="w-3.5 h-3.5" strokeWidth={1.6} /> : <Eye className="w-3.5 h-3.5" strokeWidth={1.6} />}
+            <span>
+              {showDisabled ? t("hideDisabled") : t("showDisabled")} ({disabledMachines.length})
+            </span>
+          </button>
+          {showDisabled && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {disabledMachines.map(renderMachineCard)}
+            </div>
+          )}
+        </div>
+      )}
 
       {modalOpen && (
         <Portal>
