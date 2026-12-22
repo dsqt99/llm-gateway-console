@@ -178,13 +178,16 @@ GATEWAY_ADMIN_PASSWORD=replace-with-a-strong-password
 ### 2. Build & Khởi chạy
 
 ```bash
-# Chạy độc lập (mặc định — không yêu cầu Docker network ngoài hay GPU)
+# Chạy độc lập kiểu Remote-First (mặc định — không mount docker.sock, không cần GPU local)
 docker compose up -d --build
 
 # Kết nối chung vào một external Docker network có sẵn (đặt GATEWAY_DOCKER_NETWORK trong .env)
 docker compose -f docker-compose.yml -f docker-compose.external-network.yml up -d --build
 
-# Bật thêm giám sát GPU NVIDIA (nvidia-smi)
+# Bật thêm inspect/điều khiển Docker container cùng máy (mount /var/run/docker.sock)
+docker compose -f docker-compose.yml -f docker-compose.local-docker.yml up -d --build
+
+# Bật thêm giám sát GPU NVIDIA local (nvidia-smi)
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
@@ -200,7 +203,7 @@ Bạn có thể cấu hình trực tiếp trên giao diện mà không cần s�
 
 1. **Tab `Upstreams` → Thêm upstream:** Chọn preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, hoặc `Custom API`), nhập `Model (Alias)`, `Upstream Model`, `API Base URL` (tùy chọn với cloud provider mặc định; bắt buộc với `Anthropic-Compatible` / `Custom API`), `API Key / Biến môi trường` (khuyến nghị `os.environ/OPENAI_API_KEY`, hoặc `EMPTY` với local server) và tick năng lực (`Vision`, `Tools`, `Reasoning`). Có thể bấm biểu tượng bút chì để chỉnh sửa lại bất kỳ lúc nào.
 2. **Đồng bộ sang LiteLLM:** Nhấn **`Đồng bộ cấu hình`** để ghi an toàn (atomic write + backup `.bak`) ra `workspace/litellm_config.yaml`.
-3. **Tab `Máy chủ GPU` → Thêm máy chủ:** Đăng ký endpoint `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, hoặc `Custom LLM API` để theo dõi trạng thái trực tiếp (tự động chọn endpoint probe phù hợp: `/api/tags` cho Ollama, `/health` kèm fallback `/v1/models` cho vLLM/SGLang, `/models` kèm fallback `/v1/messages` cho Anthropic / Anthropic-Compatible).
+3. **Tab `Máy chủ GPU` → Thêm máy chủ:** Chọn chế độ **`Tự host (Offline)`** hoặc **`Cloud API (Online)`**, hỗ trợ thêm/sửa, nhập **`API Key / Biến môi trường`** để probe có xác thực, và mở rộng mục nâng cao để điền **`URL GPU Metrics từ xa`** (DCGM Exporter `:9400/metrics` hoặc `nvidia_gpu_exporter` `:9835/metrics`). Sau khi bấm **Probe**, có thể nhấn **`Nhập model vào Upstreams`** để tự tạo upstream từ danh sách `/v1/models` hoặc `/api/tags`. Các server GPU đứng sau NAT cũng có thể đẩy telemetry JSON trực tiếp về `POST /api/ingest/gpu` kèm header `X-Gateway-Ingest-Secret`.
 
 ---
 
@@ -226,6 +229,8 @@ Bạn có thể cấu hình trực tiếp trên giao diện mà không cần s�
 | `SESSION_IDLE_MINUTES` | `240` | Thời gian tự hết hạn nếu không hoạt động (phút) |
 | `GATEWAY_POLL_INTERVAL_SEC` | `2` | Chu kỳ thu thập telemetry (giây) |
 | `GATEWAY_LOG_LEVEL` | `INFO` | Mức log backend (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `ENABLE_LOCAL_DOCKER` | `false` | Bật inspect/start/stop Docker container cục bộ (dùng kèm `docker-compose.local-docker.yml`) |
+| `ENABLE_LOCAL_NVIDIA_SMI` | `false` | Bật thu thập `nvidia-smi` cục bộ (dùng kèm `docker-compose.gpu.yml`) |
 
 ---
 

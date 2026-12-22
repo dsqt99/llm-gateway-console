@@ -20,7 +20,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from benchmark_runner import run_benchmark_job
-from collector import _inspect_docker_containers, collector, default_probe_urls, resolve_machine_urls
+from collector import (
+    _inspect_docker_containers,
+    build_probe_headers,
+    collector,
+    default_probe_urls,
+    parse_remote_gpu_metrics,
+    resolve_api_key_ref,
+    resolve_machine_urls,
+)
 from config import (
     COOKIE_SECURE,
     CORS_ORIGINS,
@@ -174,14 +182,37 @@ class MachineCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
     host: str = Field(..., min_length=5, max_length=255)
     machine_type: str = Field("vllm", pattern="^(vllm|vllm-omni|ollama|sglang|openai|anthropic|anthropic-compatible|gemini|litellm|custom)$")
+    deployment_mode: Optional[Literal["offline", "online"]] = None
     metrics_url: str = Field("", max_length=255)
     health_url: str = Field("", max_length=255)
+    gpu_metrics_url: str = Field("", max_length=255)
+    api_key_ref: str = Field("", max_length=255)
     docker_container: str = Field("", max_length=100)
     gpu_indices: List[int] = Field(default_factory=list)
     max_slots: int = Field(16, ge=1, le=256)
     color: str = Field("#16a34a", pattern="^#[0-9a-fA-F]{6}$")
     enabled: bool = True
     notes: str = Field("", max_length=300)
+
+
+class GpuPushItem(BaseModel):
+    index: int = Field(..., ge=0, le=64)
+    name: str = Field("", max_length=120)
+    uuid: str = Field("", max_length=120)
+    memory_total_mb: int = Field(0, ge=0)
+    memory_used_mb: int = Field(0, ge=0)
+    memory_free_mb: int = Field(0, ge=0)
+    memory_percent: float = Field(0.0, ge=0.0, le=100.0)
+    temperature_c: int = Field(0, ge=0, le=150)
+    power_draw_w: float = Field(0.0, ge=0.0)
+    power_limit_w: float = Field(0.0, ge=0.0)
+    utilization_percent: int = Field(0, ge=0, le=100)
+
+
+class GpuIngestRequest(BaseModel):
+    machine_id: Optional[int] = None
+    machine_name: Optional[str] = Field(None, max_length=64)
+    gpus: List[GpuPushItem] = Field(default_factory=list, max_length=64)
 
 
 class MachineActionRequest(BaseModel):
@@ -482,8 +513,9 @@ async def get_overview(_user: Dict[str, Any] = Depends(require_user)):
             """
         ).fetchall()
 
-    total_vram = sum(g["memory_total_mb"] for g in live_state.gpu_telemetry)
-    used_vram = sum(g["memory_used_mb"] for g in live_state.gpu_telemetry)
+    all_gpus = live_state.get_all_gpus()
+    total_vram = sum(g["memory_total_mb"] for g in all_gpus)
+    used_vram = sum(g["memory_used_mb"] for g in all_gpus)
     machines = snap["machines"]
     healthy_count = sum(1 for m in machines if m["status"] == "Healthy")
 
@@ -509,7 +541,7 @@ async def get_overview(_user: Dict[str, Any] = Depends(require_user)):
         "machines": machines,
         "calls_per_minute": snap["calls_per_minute"],
         "recent_errors": [dict(r) for r in recent_errors],
-        "gpus": live_state.gpu_telemetry,
+        "gpus": all_gpus,
     }
 
 
@@ -1079,8 +1111,16 @@ async def list_machines(_user: Dict[str, Any] = Depends(require_user)):
     for m in all_rows:
         live_m = live_by_id.get(m["id"], {})
         cname = (m.get("docker_container") or "").strip()
+        raw_key_ref = str(m.get("api_key_ref") or "").strip()
+        dep_mode = m.get("deployment_mode") or (
+            "online" if m.get("machine_type") in ("openai", "anthropic", "anthropic-compatible", "gemini") else "offline"
+        )
         out.append({
             **m,
+            "deployment_mode": dep_mode,
+            "gpu_metrics_url": str(m.get("gpu_metrics_url") or ""),
+            "api_key_ref": _mask_api_key_ref(raw_key_ref),
+            "has_api_key": bool(raw_key_ref and raw_key_ref.upper() != "EMPTY"),
             "gpu_indices": json.loads(m["gpu_indices_json"] or "[]"),
             "enabled": bool(m["enabled"]),
             "docker_exists": bool(cname and cname in docker_map),
@@ -1097,7 +1137,24 @@ async def list_machines(_user: Dict[str, Any] = Depends(require_user)):
             "gpus": live_m.get("gpus", []),
             "docker_status": live_m.get("docker_status", ""),
         })
-    return {"machines": out, "gpus": live_state.gpu_telemetry}
+    return {"machines": out, "gpus": live_state.get_all_gpus()}
+
+
+@app.post("/api/ingest/gpu")
+async def ingest_remote_gpu_telemetry(
+    payload: GpuIngestRequest,
+    _auth: None = Depends(verify_ingest_secret),
+):
+    with db_session() as conn:
+        row = None
+        if payload.machine_id is not None:
+            row = conn.execute("SELECT id, name FROM machines WHERE id = ?", (payload.machine_id,)).fetchone()
+        elif payload.machine_name:
+            row = conn.execute("SELECT id, name FROM machines WHERE name = ?", (payload.machine_name.strip(),)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Target machine not found.")
+    live_state.handle_gpu_ingest(row["id"], row["name"], [g.model_dump() for g in payload.gpus])
+    return {"ok": True, "machine_id": row["id"], "gpu_count": len(payload.gpus)}
 
 
 @app.post("/api/machines")
@@ -1111,9 +1168,17 @@ async def create_machine(
         def_health, def_metrics = default_probe_urls(host, payload.machine_type)
         metrics_url = validate_http_url(payload.metrics_url, allow_empty=True) or def_metrics
         health_url = validate_http_url(payload.health_url, allow_empty=True) or def_health
+        gpu_metrics_url = validate_http_url(payload.gpu_metrics_url, allow_empty=True)
         container = validate_container_name(payload.docker_container)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+    clean_key_ref = payload.api_key_ref.strip()
+    if clean_key_ref.startswith("••••"):
+        raise HTTPException(status_code=400, detail="Invalid api_key_ref value.")
+    dep_mode = payload.deployment_mode or (
+        "online" if payload.machine_type in ("openai", "anthropic", "anthropic-compatible", "gemini") else "offline"
+    )
 
     with db_session() as conn:
         exists = conn.execute("SELECT id FROM machines WHERE name = ?", (payload.name.strip(),)).fetchone()
@@ -1121,15 +1186,22 @@ async def create_machine(
             raise HTTPException(status_code=409, detail="Machine name already exists.")
         cur = conn.execute(
             """
-            INSERT INTO machines (name, host, machine_type, metrics_url, health_url, docker_container, gpu_indices_json, max_slots, color, enabled, notes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO machines (
+                name, host, machine_type, deployment_mode, metrics_url, health_url,
+                gpu_metrics_url, api_key_ref, docker_container, gpu_indices_json,
+                max_slots, color, enabled, notes, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.name.strip(),
                 host,
                 payload.machine_type,
+                dep_mode,
                 metrics_url,
                 health_url,
+                gpu_metrics_url,
+                clean_key_ref,
                 container,
                 json.dumps(payload.gpu_indices),
                 payload.max_slots,
@@ -1140,7 +1212,15 @@ async def create_machine(
             ),
         )
         mid = cur.lastrowid
-    record_audit(user["username"], user["role"], "machine_create", "machine", str(mid), _client_ip(request), {"name": payload.name, "host": host})
+    record_audit(
+        user["username"],
+        user["role"],
+        "machine_create",
+        "machine",
+        str(mid),
+        _client_ip(request),
+        {"name": payload.name, "host": host, "deployment_mode": dep_mode},
+    )
     await collector.collect_once()
     return {"id": mid}
 
@@ -1157,18 +1237,26 @@ async def update_machine(
         def_health, def_metrics = default_probe_urls(host, payload.machine_type)
         metrics_url = validate_http_url(payload.metrics_url, allow_empty=True) or def_metrics
         health_url = validate_http_url(payload.health_url, allow_empty=True) or def_health
+        gpu_metrics_url = validate_http_url(payload.gpu_metrics_url, allow_empty=True)
         container = validate_container_name(payload.docker_container)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
+    dep_mode = payload.deployment_mode or (
+        "online" if payload.machine_type in ("openai", "anthropic", "anthropic-compatible", "gemini") else "offline"
+    )
+
     with db_session() as conn:
-        row = conn.execute("SELECT id FROM machines WHERE id = ?", (machine_id,)).fetchone()
+        row = conn.execute("SELECT id, api_key_ref FROM machines WHERE id = ?", (machine_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Machine not found.")
+        incoming_key_ref = payload.api_key_ref.strip()
+        clean_key_ref = str(row["api_key_ref"] or "") if incoming_key_ref.startswith("••••") else incoming_key_ref
         conn.execute(
             """
             UPDATE machines
-            SET name = ?, host = ?, machine_type = ?, metrics_url = ?, health_url = ?, docker_container = ?,
+            SET name = ?, host = ?, machine_type = ?, deployment_mode = ?, metrics_url = ?, health_url = ?,
+                gpu_metrics_url = ?, api_key_ref = ?, docker_container = ?,
                 gpu_indices_json = ?, max_slots = ?, color = ?, enabled = ?, notes = ?
             WHERE id = ?
             """,
@@ -1176,8 +1264,11 @@ async def update_machine(
                 payload.name.strip(),
                 host,
                 payload.machine_type,
+                dep_mode,
                 metrics_url,
                 health_url,
+                gpu_metrics_url,
+                clean_key_ref,
                 container,
                 json.dumps(payload.gpu_indices),
                 payload.max_slots,
@@ -1234,6 +1325,7 @@ async def delete_machine(
         if res.rowcount == 0:
             raise HTTPException(status_code=404, detail="Machine not found.")
     live_state.machine_telemetry.pop(machine_id, None)
+    live_state.remote_gpu_telemetry.pop(machine_id, None)
     record_audit(user["username"], user["role"], "machine_delete", "machine", str(machine_id), _client_ip(request))
     await live_state.broadcast_snapshot()
     return {"ok": True}
@@ -1250,12 +1342,14 @@ async def probe_machine_endpoint(machine_id: int, _user: Dict[str, Any] = Depend
     is_cloud_or_api = mtype in ("openai", "anthropic", "anthropic-compatible", "gemini", "custom")
     docker_map = await asyncio.to_thread(_inspect_docker_containers)
     base_url, health_url, _ = resolve_machine_urls(m, docker_map)
+    gpu_metrics_url = (m.get("gpu_metrics_url") or "").strip()
+    probe_headers = build_probe_headers(mtype, resolve_api_key_ref(m.get("api_key_ref") or ""))
     models_url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
     messages_url = f"{base_url.removesuffix('/v1')}/v1/messages"
     t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=3.5) as client:
-            rh = await client.get(health_url or models_url)
+            rh = await client.get(health_url or models_url, headers=probe_headers)
             status_code = rh.status_code
             models: List[str] = []
             ok = status_code < 400 or (is_cloud_or_api and status_code in (401, 403))
@@ -1266,20 +1360,30 @@ async def probe_machine_endpoint(machine_id: int, _user: Dict[str, Any] = Depend
             elif is_cloud_or_api and (health_url or "").endswith("/models") and status_code == 200:
                 models = [str(x.get("id")) for x in (rh.json().get("data") or []) if x.get("id")]
             elif status_code == 404 and mtype in ("anthropic", "anthropic-compatible"):
-                rm = await client.get(messages_url)
+                rm = await client.get(messages_url, headers=probe_headers)
                 status_code = rm.status_code
                 ok = status_code < 400 or status_code in (401, 403, 405)
             elif status_code == 404 and health_url != models_url:
-                rm = await client.get(models_url)
+                rm = await client.get(models_url, headers=probe_headers)
                 status_code = rm.status_code
                 ok = status_code < 400 or status_code in (401, 403)
                 if status_code == 200:
                     models = [str(x.get("id")) for x in (rm.json().get("data") or []) if x.get("id")]
             elif ok and not is_cloud_or_api:
                 try:
-                    rm = await client.get(models_url)
+                    rm = await client.get(models_url, headers=probe_headers)
                     if rm.status_code == 200:
                         models = [str(x.get("id")) for x in (rm.json().get("data") or []) if x.get("id")]
+                except Exception:
+                    pass
+
+            gpu_count = 0
+            if gpu_metrics_url:
+                try:
+                    rg = await client.get(gpu_metrics_url, headers=probe_headers, timeout=2.5)
+                    if rg.status_code == 200:
+                        parsed_g = parse_remote_gpu_metrics(rg.text, machine_id=m["id"], machine_name=m["name"])
+                        gpu_count = len(parsed_g)
                 except Exception:
                     pass
 
@@ -1288,6 +1392,7 @@ async def probe_machine_endpoint(machine_id: int, _user: Dict[str, Any] = Depend
                 "status_code": status_code,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
                 "models": models,
+                "gpu_count": gpu_count,
             }
     except Exception as exc:
         return {"ok": False, "status_code": 0, "latency_ms": round((time.perf_counter() - t0) * 1000, 1), "error": str(exc)[:200]}

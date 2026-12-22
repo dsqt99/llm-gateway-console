@@ -47,12 +47,29 @@ jobs:
                   encoding="utf-8",
               )
               sys.path.insert(0, "backend")
+              import config
               from db import init_db
+              from collector import parse_remote_gpu_metrics, build_probe_headers
               from litellm_sync import bootstrap_from_litellm_and_docker, sync_to_litellm_config
+              from live_state import live_state
+              assert config.ENABLE_LOCAL_DOCKER is False
+              assert config.ENABLE_LOCAL_NVIDIA_SMI is False
               init_db()
               bootstrap_from_litellm_and_docker()
               res = sync_to_litellm_config()
               assert res["synced_models"] == 5, res
+              dcgm_sample = '\n'.join([
+                  'DCGM_FI_DEV_FB_USED{gpu="0",UUID="GPU-abc",modelName="RTX 4090"} 12288',
+                  'DCGM_FI_DEV_FB_FREE{gpu="0",UUID="GPU-abc",modelName="RTX 4090"} 12288',
+                  'DCGM_FI_DEV_GPU_TEMP{gpu="0",UUID="GPU-abc",modelName="RTX 4090"} 62',
+                  'DCGM_FI_DEV_POWER_USAGE{gpu="0",UUID="GPU-abc",modelName="RTX 4090"} 210.5',
+                  'DCGM_FI_DEV_GPU_UTIL{gpu="0",UUID="GPU-abc",modelName="RTX 4090"} 84',
+              ])
+              gpus = parse_remote_gpu_metrics(dcgm_sample, machine_id=1, machine_name="node-a")
+              assert len(gpus) == 1 and gpus[0]["memory_total_mb"] == 24576 and gpus[0]["memory_percent"] == 50.0, gpus
+              assert build_probe_headers("anthropic-compatible", "sk-test")["x-api-key"] == "sk-test"
+              live_state.handle_gpu_ingest(2, "node-b", gpus)
+              assert len(live_state.get_all_gpus()) >= 1
               print("Smoke test OK:", res)
           PY
 
@@ -64,3 +81,4 @@ jobs:
       - run: docker compose config -q
       - run: docker compose -f docker-compose.yml -f docker-compose.external-network.yml config -q
       - run: docker compose -f docker-compose.yml -f docker-compose.gpu.yml config -q
+      - run: docker compose -f docker-compose.yml -f docker-compose.local-docker.yml config -q

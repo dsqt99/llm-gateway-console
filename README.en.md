@@ -178,13 +178,16 @@ GATEWAY_ADMIN_PASSWORD=replace-with-a-strong-password
 ### 2. Build & Start
 
 ```bash
-# Standalone mode (default — no external Docker network or GPU required)
+# Standalone remote-first mode (default — no docker.sock mount or local GPU required)
 docker compose up -d --build
 
 # Join an existing external Docker network (set GATEWAY_DOCKER_NETWORK in .env)
 docker compose -f docker-compose.yml -f docker-compose.external-network.yml up -d --build
 
-# Enable NVIDIA GPU telemetry (nvidia-smi)
+# Enable local Docker container inspection/lifecycle controls (mounts /var/run/docker.sock)
+docker compose -f docker-compose.yml -f docker-compose.local-docker.yml up -d --build
+
+# Enable local NVIDIA GPU telemetry (nvidia-smi)
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
@@ -200,7 +203,7 @@ You can manage providers directly from the console without hand-editing YAML:
 
 1. **Upstreams → Add upstream:** Pick a provider preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, or `Custom API`), fill in `Model (Alias)`, `Upstream Model`, `API Base URL` (optional for native cloud providers; required for `Anthropic-Compatible` / `Custom API`), `API Key / Env reference` (`os.environ/OPENAI_API_KEY` recommended, or `EMPTY` for local servers), and toggle capabilities (`Vision`, `Tools`, `Reasoning`). Existing entries can be edited inline at any time.
 2. **Sync to LiteLLM:** Click **Sync config** to atomically write `workspace/litellm_config.yaml` (with a `.bak` backup).
-3. **Machines → Add machine:** Register `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, or `Custom LLM API` nodes for live probing (automatically selects `/api/tags` for Ollama, `/health` with `/v1/models` fallback for vLLM/SGLang, and `/models` with `/v1/messages` fallback for Anthropic / Anthropic-Compatible endpoints).
+3. **Machines → Add machine:** Choose **`Self-hosted (Offline)`** or **`Cloud API (Online)`**, edit machines inline, configure **`API Key / Env reference`** for authenticated probing, and expand advanced telemetry to set a **`Remote GPU Metrics URL`** (DCGM Exporter `:9400/metrics` or `nvidia_gpu_exporter` `:9835/metrics`). After probing, click **`Import models`** to register discovered models straight into Upstreams. Remote GPU hosts behind NAT can also push telemetry JSON to `POST /api/ingest/gpu` using `X-Gateway-Ingest-Secret`.
 
 ---
 
@@ -226,6 +229,8 @@ You can manage providers directly from the console without hand-editing YAML:
 | `SESSION_IDLE_MINUTES` | `240` | Sliding idle session timeout in minutes |
 | `GATEWAY_POLL_INTERVAL_SEC` | `2` | Telemetry polling interval in seconds |
 | `GATEWAY_LOG_LEVEL` | `INFO` | Backend log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `ENABLE_LOCAL_DOCKER` | `false` | Enable local Docker container inspection/actions (used with `docker-compose.local-docker.yml`) |
+| `ENABLE_LOCAL_NVIDIA_SMI` | `false` | Enable local `nvidia-smi` polling (used with `docker-compose.gpu.yml`) |
 
 ---
 

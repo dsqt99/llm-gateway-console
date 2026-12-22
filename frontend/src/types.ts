@@ -12,6 +12,8 @@ export interface GpuInfo {
   index: number;
   name: string;
   uuid: string;
+  machine_id?: number;
+  machine_name?: string;
   memory_total_mb: number;
   memory_used_mb: number;
   memory_free_mb: number;
@@ -43,6 +45,7 @@ export interface LiveMachineNode {
   name: string;
   host: string;
   machine_type: string;
+  deployment_mode?: "offline" | "online";
   color: string;
   status: string;
   busy_slots: number;
@@ -135,6 +138,9 @@ export interface RequestRecord {
 export interface MachineRecord extends LiveMachineNode {
   metrics_url: string;
   health_url: string;
+  gpu_metrics_url?: string;
+  api_key_ref?: string;
+  has_api_key?: boolean;
   docker_container: string;
   gpu_indices: number[];
   max_slots: number;

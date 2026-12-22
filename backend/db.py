@@ -82,8 +82,11 @@ def init_db() -> None:
                 name TEXT UNIQUE NOT NULL,
                 host TEXT NOT NULL,
                 machine_type TEXT NOT NULL DEFAULT 'vllm',
+                deployment_mode TEXT NOT NULL DEFAULT 'offline',
                 metrics_url TEXT DEFAULT '',
                 health_url TEXT DEFAULT '',
+                gpu_metrics_url TEXT NOT NULL DEFAULT '',
+                api_key_ref TEXT NOT NULL DEFAULT '',
                 docker_container TEXT DEFAULT '',
                 gpu_indices_json TEXT NOT NULL DEFAULT '[]',
                 max_slots INTEGER NOT NULL DEFAULT 16,
@@ -205,6 +208,22 @@ def init_db() -> None:
         )
 
         # Idempotent schema migrations for existing SQLite databases
+        machine_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(machines)").fetchall()
+        }
+        if "deployment_mode" not in machine_cols:
+            conn.execute(
+                "ALTER TABLE machines ADD COLUMN deployment_mode TEXT NOT NULL DEFAULT 'offline'"
+            )
+        if "gpu_metrics_url" not in machine_cols:
+            conn.execute(
+                "ALTER TABLE machines ADD COLUMN gpu_metrics_url TEXT NOT NULL DEFAULT ''"
+            )
+        if "api_key_ref" not in machine_cols:
+            conn.execute(
+                "ALTER TABLE machines ADD COLUMN api_key_ref TEXT NOT NULL DEFAULT ''"
+            )
+
         upstream_cols = {
             row["name"] for row in conn.execute("PRAGMA table_info(upstreams)").fetchall()
         }

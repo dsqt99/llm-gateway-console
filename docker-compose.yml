@@ -10,7 +10,6 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
       - ${GATEWAY_WORKSPACE_DIR:-./workspace}:/workspace
       - ./data:/app/data
     environment:
@@ -30,6 +29,8 @@ services:
       - SESSION_TTL_HOURS=${SESSION_TTL_HOURS:-24}
       - SESSION_IDLE_MINUTES=${SESSION_IDLE_MINUTES:-240}
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - ENABLE_LOCAL_DOCKER=${ENABLE_LOCAL_DOCKER:-false}
+      - ENABLE_LOCAL_NVIDIA_SMI=${ENABLE_LOCAL_NVIDIA_SMI:-false}
       - GATEWAY_SESSION_SECRET=${GATEWAY_SESSION_SECRET:-}
       - GATEWAY_INGEST_SECRET=${GATEWAY_INGEST_SECRET:-}
       - GATEWAY_ADMIN_USER=${GATEWAY_ADMIN_USER:-admin}

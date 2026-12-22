@@ -131,6 +131,7 @@ def bootstrap_from_litellm_and_docker() -> None:
                     used_machine_names.add(m_name)
 
                     m_type = _infer_machine_type(api_base, upstream_model, mode, hostname)
+                    dep_mode = "online" if m_type in ("openai", "anthropic", "anthropic-compatible", "gemini") else "offline"
                     health_url, metrics_url = _default_health_metrics(root_url, m_type)
                     gpu_indices = dinfo.get("gpu_indices") or []
                     max_slots = int(dinfo.get("vllm_max_num_seqs") or lp.get("max_parallel_requests") or 16)
@@ -141,15 +142,17 @@ def bootstrap_from_litellm_and_docker() -> None:
                     conn.execute(
                         """
                         INSERT OR IGNORE INTO machines
-                        (name, host, machine_type, metrics_url, health_url, docker_container, gpu_indices_json, max_slots, color, enabled, notes, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        (name, host, machine_type, deployment_mode, metrics_url, health_url, api_key_ref, docker_container, gpu_indices_json, max_slots, color, enabled, notes, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
                         """,
                         (
                             m_name,
                             root_url,
                             m_type,
+                            dep_mode,
                             metrics_url,
                             health_url,
+                            api_key_ref,
                             container,
                             json.dumps(gpu_indices),
                             max_slots,

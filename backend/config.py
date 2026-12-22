@@ -54,6 +54,8 @@ _cors_raw = os.environ.get(
 CORS_ORIGINS = [o.strip() for o in _cors_raw.split(",") if o.strip() and o.strip() != "*"]
 
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() in ("1", "true", "yes")
+ENABLE_LOCAL_DOCKER = os.environ.get("ENABLE_LOCAL_DOCKER", "false").lower() in ("1", "true", "yes")
+ENABLE_LOCAL_NVIDIA_SMI = os.environ.get("ENABLE_LOCAL_NVIDIA_SMI", "false").lower() in ("1", "true", "yes")
 SESSION_TTL_HOURS = int(os.environ.get("SESSION_TTL_HOURS", "24"))
 SESSION_IDLE_MINUTES = int(os.environ.get("SESSION_IDLE_MINUTES", "240"))
 

@@ -13,6 +13,8 @@ import httpx
 
 from config import (
     AUDIT_LOG_FILE,
+    ENABLE_LOCAL_DOCKER,
+    ENABLE_LOCAL_NVIDIA_SMI,
     LITELLM_API_BASE,
     POLL_INTERVAL_SEC,
     TAIL_STARTUP_BYTES,
@@ -65,8 +67,139 @@ def parse_prometheus_metrics(text: str) -> Dict[str, float]:
     return metrics
 
 
+PROM_LABEL_RE = re.compile(r'([a-zA-Z_][a-zA-Z0-9_]*)="((?:\\.|[^"\\])*)"')
+
+
+def resolve_api_key_ref(ref: str) -> str:
+    """Resolve os.environ/VAR_NAME reference or return raw key. Returns '' for empty/EMPTY."""
+    val = (ref or "").strip()
+    if not val or val.upper() == "EMPTY":
+        return ""
+    if val.startswith("os.environ/"):
+        env_name = val.split("/", 1)[1].strip()
+        return os.environ.get(env_name, "").strip()
+    return val
+
+
+def build_probe_headers(machine_type: str, api_key: str) -> Dict[str, str]:
+    """Build provider-appropriate auth headers for health/model/metrics probes."""
+    if not api_key:
+        return {}
+    mtype = (machine_type or "vllm").lower()
+    if mtype in ("anthropic", "anthropic-compatible"):
+        return {"x-api-key": api_key, "anthropic-version": "2023-06-01"}
+    if mtype == "gemini":
+        return {"x-goog-api-key": api_key}
+    return {"Authorization": f"Bearer {api_key}"}
+
+
+def parse_remote_gpu_metrics(
+    text: str, machine_id: Optional[int] = None, machine_name: str = ""
+) -> List[Dict[str, Any]]:
+    """Parse GPU telemetry from DCGM Exporter (:9400/metrics) or nvidia_gpu_exporter (:9835/metrics)."""
+    by_gpu: Dict[str, Dict[str, Any]] = {}
+
+    def _entry(key: str, idx: int, uuid: str = "", name: str = "") -> Dict[str, Any]:
+        item = by_gpu.setdefault(
+            key,
+            {
+                "index": idx,
+                "name": name or f"GPU {idx}",
+                "uuid": uuid or f"{machine_name or machine_id or 'remote'}-gpu-{idx}",
+                "memory_total_mb": 0,
+                "memory_used_mb": 0,
+                "memory_free_mb": 0,
+                "memory_percent": 0.0,
+                "temperature_c": 0,
+                "power_draw_w": 0.0,
+                "power_limit_w": 0.0,
+                "utilization_percent": 0,
+                "machine_id": machine_id,
+                "machine_name": machine_name,
+            },
+        )
+        if uuid and (not item["uuid"] or item["uuid"].endswith(f"-gpu-{idx}")):
+            item["uuid"] = uuid
+        if name and item["name"] == f"GPU {idx}":
+            item["name"] = name
+        return item
+
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = PROM_LINE_RE.match(line)
+        if not m:
+            continue
+        metric = m.group(1)
+        if not (metric.startswith("DCGM_FI_DEV_") or metric.startswith("nvidia_smi_")):
+            continue
+        raw_labels = m.group(2) or ""
+        try:
+            val = float(m.group(3))
+        except ValueError:
+            continue
+        if val != val:  # NaN
+            continue
+
+        labels = {k: v for k, v in PROM_LABEL_RE.findall(raw_labels)}
+        if metric.startswith("DCGM_FI_DEV_"):
+            raw_idx = labels.get("gpu", "0")
+            idx = int(raw_idx) if raw_idx.isdigit() else 0
+            uuid = labels.get("UUID", "")
+            gname = labels.get("modelName", "")
+            key = uuid or f"dcgm-{idx}"
+            item = _entry(key, idx, uuid, gname)
+            if metric == "DCGM_FI_DEV_FB_USED":
+                item["memory_used_mb"] = int(round(val))
+            elif metric == "DCGM_FI_DEV_FB_FREE":
+                item["memory_free_mb"] = int(round(val))
+            elif metric == "DCGM_FI_DEV_GPU_TEMP":
+                item["temperature_c"] = int(round(val))
+            elif metric == "DCGM_FI_DEV_POWER_USAGE":
+                item["power_draw_w"] = round(val, 1)
+            elif metric == "DCGM_FI_DEV_GPU_UTIL":
+                item["utilization_percent"] = int(round(val))
+        else:
+            raw_idx = labels.get("index", labels.get("gpu", "0"))
+            idx = int(raw_idx) if raw_idx.isdigit() else 0
+            uuid = labels.get("uuid", labels.get("UUID", ""))
+            gname = labels.get("name", labels.get("modelName", ""))
+            key = uuid or f"nsmi-{idx}"
+            item = _entry(key, idx, uuid, gname)
+            if metric == "nvidia_smi_memory_used_bytes":
+                item["memory_used_mb"] = int(round(val / (1024 * 1024)))
+            elif metric == "nvidia_smi_memory_total_bytes":
+                item["memory_total_mb"] = int(round(val / (1024 * 1024)))
+            elif metric == "nvidia_smi_memory_free_bytes":
+                item["memory_free_mb"] = int(round(val / (1024 * 1024)))
+            elif metric == "nvidia_smi_temperature_gpu":
+                item["temperature_c"] = int(round(val))
+            elif metric == "nvidia_smi_power_draw_watts":
+                item["power_draw_w"] = round(val, 1)
+            elif metric == "nvidia_smi_power_limit_watts":
+                item["power_limit_w"] = round(val, 1)
+            elif metric == "nvidia_smi_utilization_gpu_ratio":
+                pct = val * 100.0 if val <= 1.0 else val
+                item["utilization_percent"] = int(round(pct))
+
+    out: List[Dict[str, Any]] = []
+    for item in by_gpu.values():
+        if item["memory_total_mb"] <= 0 and (item["memory_used_mb"] > 0 or item["memory_free_mb"] > 0):
+            item["memory_total_mb"] = item["memory_used_mb"] + item["memory_free_mb"]
+        elif item["memory_free_mb"] <= 0 and item["memory_total_mb"] > item["memory_used_mb"]:
+            item["memory_free_mb"] = item["memory_total_mb"] - item["memory_used_mb"]
+        if item["memory_total_mb"] > 0:
+            item["memory_percent"] = round((item["memory_used_mb"] / item["memory_total_mb"]) * 100.0, 1)
+        out.append(item)
+    out.sort(key=lambda g: g["index"])
+    return out
+
+
 def _inspect_docker_containers() -> Dict[str, Dict[str, Any]]:
-    """Inspect Docker containers for status, health, bridge IP, and published ports."""
+    """Inspect local Docker containers when ENABLE_LOCAL_DOCKER is enabled."""
+    if not ENABLE_LOCAL_DOCKER:
+        return {}
     result: Dict[str, Dict[str, Any]] = {}
     try:
         ps = subprocess.run(
@@ -155,6 +288,8 @@ def _inspect_docker_containers() -> Dict[str, Dict[str, Any]]:
 
 
 def _query_nvidia_smi() -> List[Dict[str, Any]]:
+    if not ENABLE_LOCAL_NVIDIA_SMI:
+        return []
     cmd = [
         "nvidia-smi",
         "--query-gpu=index,name,uuid,memory.total,memory.used,memory.free,temperature.gpu,power.draw,power.limit,utilization.gpu",
@@ -431,6 +566,7 @@ class TelemetryCollector:
         self, client: httpx.AsyncClient, machine: Dict[str, Any], docker_map: Dict[str, Dict[str, Any]]
     ) -> Tuple[int, Dict[str, Any]]:
         mid = machine["id"]
+        machine_name = str(machine.get("name") or "")
         machine_type = (machine.get("machine_type") or "vllm").lower()
         cname = (machine.get("docker_container") or "").strip()
         dinfo = docker_map.get(cname, {})
@@ -438,12 +574,15 @@ class TelemetryCollector:
         docker_health = dinfo.get("health", "")
 
         base_url, health_url, metrics_url = resolve_machine_urls(machine, docker_map)
+        gpu_metrics_url = (machine.get("gpu_metrics_url") or "").strip()
+        probe_headers = build_probe_headers(machine_type, resolve_api_key_ref(machine.get("api_key_ref") or ""))
         models_url = f"{base_url}/models" if base_url.endswith("/v1") else (f"{base_url}/v1/models" if base_url else "")
 
         status = "Offline"
         probe_latency_ms = None
         loaded_models: List[str] = []
         parsed_metrics: Dict[str, float] = {}
+        remote_gpus: List[Dict[str, Any]] = []
         is_cloud_or_api = machine_type in ("openai", "anthropic", "anthropic-compatible", "gemini", "custom")
         messages_url = f"{base_url.removesuffix('/v1')}/v1/messages" if base_url else ""
 
@@ -452,7 +591,7 @@ class TelemetryCollector:
         elif health_url:
             t0 = time.perf_counter()
             try:
-                r_health = await client.get(health_url, timeout=2.5)
+                r_health = await client.get(health_url, headers=probe_headers, timeout=2.5)
                 probe_latency_ms = round((time.perf_counter() - t0) * 1000, 1)
                 if r_health.status_code < 400:
                     status = "Healthy"
@@ -472,7 +611,7 @@ class TelemetryCollector:
                     # Reachable cloud/API endpoint requiring authentication
                     status = "Healthy"
                 elif r_health.status_code == 404 and machine_type in ("anthropic", "anthropic-compatible") and messages_url:
-                    r_fb = await client.get(messages_url, timeout=2.5)
+                    r_fb = await client.get(messages_url, headers=probe_headers, timeout=2.5)
                     probe_latency_ms = round((time.perf_counter() - t0) * 1000, 1)
                     if r_fb.status_code < 400 or r_fb.status_code in (401, 403, 405):
                         status = "Healthy"
@@ -480,7 +619,7 @@ class TelemetryCollector:
                         status = "Degraded"
                 elif r_health.status_code == 404 and models_url and health_url != models_url:
                     # Fallback for OpenAI-compatible servers that expose /v1/models without /health
-                    r_fb = await client.get(models_url, timeout=2.5)
+                    r_fb = await client.get(models_url, headers=probe_headers, timeout=2.5)
                     probe_latency_ms = round((time.perf_counter() - t0) * 1000, 1)
                     if r_fb.status_code < 400:
                         status = "Healthy"
@@ -504,7 +643,7 @@ class TelemetryCollector:
             if status in ("Healthy", "Degraded"):
                 if not loaded_models and models_url and not is_cloud_or_api:
                     try:
-                        r_models = await client.get(models_url, timeout=2.0)
+                        r_models = await client.get(models_url, headers=probe_headers, timeout=2.0)
                         if r_models.status_code == 200:
                             mdata = r_models.json().get("data") or []
                             loaded_models = [str(x.get("id")) for x in mdata if x.get("id")]
@@ -513,11 +652,19 @@ class TelemetryCollector:
 
                 if metrics_url and machine_type in ("vllm", "vllm-omni", "sglang", "litellm"):
                     try:
-                        r_met = await client.get(metrics_url, timeout=2.0)
+                        r_met = await client.get(metrics_url, headers=probe_headers, timeout=2.0)
                         if r_met.status_code == 200:
                             parsed_metrics = parse_prometheus_metrics(r_met.text)
                     except Exception:
                         pass
+
+        if gpu_metrics_url and status != "Offline":
+            try:
+                r_gpu = await client.get(gpu_metrics_url, headers=probe_headers, timeout=2.5)
+                if r_gpu.status_code == 200:
+                    remote_gpus = parse_remote_gpu_metrics(r_gpu.text, machine_id=mid, machine_name=machine_name)
+            except Exception:
+                pass
 
         # Compute live decode_tok_s delta from vllm:generation_tokens_total
         now_ts = time.time()
@@ -548,6 +695,7 @@ class TelemetryCollector:
             "num_requests_waiting": int(parsed_metrics.get("vllm:num_requests_waiting", 0)),
             "kv_cache_pct": kv_pct,
             "decode_tok_s": decode_tok_s,
+            "gpus": remote_gpus,
             "resolved_url": base_url,
             "updated_at": utc_now_iso(),
         }
