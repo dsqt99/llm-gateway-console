@@ -1,13 +1,9 @@
-# Optional overlay to join an existing external Docker network shared with LiteLLM / vLLM containers.
+# Optional overlay to join an existing external Docker network shared with LiteLLM / vLLM containers
+# without allocating an extra bridge subnet.
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.external-network.yml up -d --build
-services:
-  llm-gateway-console:
-    networks:
-      - gateway-net
-      - external-llm-net
-
 networks:
-  external-llm-net:
+  gateway-net:
+    driver: !reset null
     external: true
     name: ${GATEWAY_DOCKER_NETWORK:-llm-network}
