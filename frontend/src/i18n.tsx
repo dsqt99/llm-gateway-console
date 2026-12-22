@@ -281,6 +281,12 @@ const DICT = {
     capabilitiesLabel: "Capabilities",
     cloudManaged: "Cloud API",
     keyConfigured: "Key set",
+    disableMachine: "Disable machine",
+    enableMachine: "Enable machine",
+    showDisabled: "Show disabled",
+    hideDisabled: "Hide disabled",
+    containerMissing: "Container missing",
+    disabledMachines: "Disabled",
   },
   vi: {
     brandTitle: "Router",
@@ -543,6 +549,12 @@ const DICT = {
     capabilitiesLabel: "Khả năng hỗ trợ",
     cloudManaged: "Cloud API",
     keyConfigured: "Đã đặt key",
+    disableMachine: "Tắt máy khỏi giám sát",
+    enableMachine: "Bật lại giám sát",
+    showDisabled: "Hiện máy đã tắt",
+    hideDisabled: "Ẩn máy đã tắt",
+    containerMissing: "Không có container",
+    disabledMachines: "Đã tắt",
   },
 } as const;
 

@@ -188,6 +188,10 @@ class MachineActionRequest(BaseModel):
     action: Literal["start", "stop", "restart"]
 
 
+class MachinePatch(BaseModel):
+    enabled: Optional[bool] = None
+
+
 class UpstreamCreate(BaseModel):
     model_name: str = Field(..., min_length=1, max_length=140)
     upstream_model: str = Field(..., min_length=1, max_length=160)
@@ -1067,16 +1071,19 @@ async def sync_upstreams(
 @app.get("/api/machines")
 async def list_machines(_user: Dict[str, Any] = Depends(require_user)):
     snap = live_state.get_snapshot("15m")
+    docker_map = await asyncio.to_thread(_inspect_docker_containers)
     with db_session() as conn:
         all_rows = [dict(r) for r in conn.execute("SELECT * FROM machines ORDER BY id ASC").fetchall()]
     live_by_id = {m["id"]: m for m in snap["machines"]}
     out = []
     for m in all_rows:
         live_m = live_by_id.get(m["id"], {})
+        cname = (m.get("docker_container") or "").strip()
         out.append({
             **m,
             "gpu_indices": json.loads(m["gpu_indices_json"] or "[]"),
             "enabled": bool(m["enabled"]),
+            "docker_exists": bool(cname and cname in docker_map),
             "status": live_m.get("status", "Disabled" if not m["enabled"] else "Checking"),
             "busy_slots": live_m.get("busy_slots", 0),
             "total_slots": m["max_slots"],
@@ -1185,6 +1192,37 @@ async def update_machine(
     return {"ok": True}
 
 
+@app.patch("/api/machines/{machine_id}")
+async def patch_machine(
+    machine_id: int,
+    payload: MachinePatch,
+    request: Request,
+    user: Dict[str, Any] = Depends(require_role("admin", "operator")),
+):
+    with db_session() as conn:
+        row = conn.execute("SELECT id, name, enabled FROM machines WHERE id = ?", (machine_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Machine not found.")
+        new_enabled = bool(payload.enabled) if payload.enabled is not None else bool(row["enabled"])
+        conn.execute(
+            "UPDATE machines SET enabled = ? WHERE id = ?",
+            (1 if new_enabled else 0, machine_id),
+        )
+    if not new_enabled:
+        live_state.machine_telemetry.pop(machine_id, None)
+    record_audit(
+        user["username"],
+        user["role"],
+        "machine_toggle",
+        "machine",
+        str(machine_id),
+        _client_ip(request),
+        {"name": row["name"], "enabled": new_enabled},
+    )
+    await collector.collect_once()
+    return {"ok": True, "enabled": new_enabled}
+
+
 @app.delete("/api/machines/{machine_id}")
 async def delete_machine(
     machine_id: int,
@@ -1195,7 +1233,9 @@ async def delete_machine(
         res = conn.execute("DELETE FROM machines WHERE id = ?", (machine_id,))
         if res.rowcount == 0:
             raise HTTPException(status_code=404, detail="Machine not found.")
+    live_state.machine_telemetry.pop(machine_id, None)
     record_audit(user["username"], user["role"], "machine_delete", "machine", str(machine_id), _client_ip(request))
+    await live_state.broadcast_snapshot()
     return {"ok": True}
 
 

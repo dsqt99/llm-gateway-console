@@ -540,6 +540,7 @@ class TelemetryCollector:
         return mid, {
             "status": status,
             "docker_status": docker_status or status.lower(),
+            "docker_exists": bool(cname and cname in docker_map),
             "vllm_max_num_seqs": dinfo.get("vllm_max_num_seqs"),
             "probe_latency_ms": probe_latency_ms,
             "loaded_models": loaded_models,
