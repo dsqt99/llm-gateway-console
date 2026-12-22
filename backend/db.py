@@ -1,10 +1,10 @@
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
-from typing import Iterator
+from datetime import datetime, timedelta, timezone
+from typing import Any, Iterator, Optional
 
-from config import DB_PATH, LITELLM_API_BASE, POLL_INTERVAL_SEC, PROMETHEUS_URL
+from config import DB_PATH
 
 
 def utc_now_iso() -> str:
@@ -232,16 +232,13 @@ def init_db() -> None:
                 "ALTER TABLE upstreams ADD COLUMN api_key_ref TEXT NOT NULL DEFAULT ''"
             )
 
-        # Ensure default settings rows exist
+        # Ensure default operational settings rows exist (runtime URLs come from env vars)
         default_settings = {
             "gateway_name": "Router",
             "gateway_subtitle": "admin console",
-            "litellm_api_base": LITELLM_API_BASE,
-            "prometheus_url": PROMETHEUS_URL,
-            "poll_interval_sec": int(POLL_INTERVAL_SEC),
             "retention_days": 30,
             "alert_error_rate_pct": 10,
-            "alert_vram_pct": 95,
+            "alert_vram_pct": 90,
             "virtual_key_auth_enabled": False,
         }
         now = utc_now_iso()
@@ -250,3 +247,28 @@ def init_db() -> None:
                 "INSERT OR IGNORE INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)",
                 (k, json.dumps(v), now),
             )
+
+
+def get_setting_value(conn: sqlite3.Connection, key: str, default: Any) -> Any:
+    row = conn.execute("SELECT value_json FROM settings WHERE key = ?", (key,)).fetchone()
+    if not row:
+        return default
+    try:
+        return json.loads(row["value_json"])
+    except Exception:
+        return default
+
+
+def prune_old_requests(days: Optional[int] = None) -> tuple[int, int, int]:
+    """Delete request log rows older than retention_days. Returns (deleted, retention_days, remaining)."""
+    with db_session() as conn:
+        raw_days = days if days is not None else get_setting_value(conn, "retention_days", 30)
+        try:
+            retention_days = max(1, min(365, int(raw_days)))
+        except (TypeError, ValueError):
+            retention_days = 30
+        cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=retention_days)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+        cur = conn.execute("DELETE FROM requests WHERE timestamp < ?", (cutoff_iso,))
+        deleted = cur.rowcount or 0
+        remaining = int(conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0])
+    return deleted, retention_days, remaining

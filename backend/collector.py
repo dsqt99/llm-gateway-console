@@ -20,7 +20,7 @@ from config import (
     TAIL_STARTUP_BYTES,
     TAIL_STARTUP_MAX_LINES,
 )
-from db import db_session, utc_now_iso
+from db import db_session, prune_old_requests, utc_now_iso
 from live_state import live_state
 
 logger = logging.getLogger("gateway-console.collector")
@@ -544,6 +544,7 @@ class TelemetryCollector:
         self._task: Optional[asyncio.Task] = None
         self._stop_event = asyncio.Event()
         self._prev_counters: Dict[int, Dict[str, float]] = {}
+        self._last_prune_epoch: float = 0.0
         self.tailer = AuditLogTailer()
 
     async def start(self) -> None:
@@ -743,6 +744,15 @@ class TelemetryCollector:
         while not self._stop_event.is_set():
             try:
                 await self.collect_once()
+                now_epoch = time.time()
+                if now_epoch - self._last_prune_epoch >= 3600.0:
+                    self._last_prune_epoch = now_epoch
+                    try:
+                        deleted, days, _ = await asyncio.to_thread(prune_old_requests)
+                        if deleted > 0:
+                            logger.info("Retention prune removed %d request rows older than %d days.", deleted, days)
+                    except Exception as exc:
+                        logger.warning("Retention prune error: %s", exc)
             except Exception as exc:
                 logger.warning("Telemetry collect loop error: %s", exc)
             try:

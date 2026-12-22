@@ -44,11 +44,15 @@ interface OverviewResponse {
     error_cause: string;
   }[];
   gpus: GpuInfo[];
+  alerts?: {
+    error_rate_pct: number;
+    vram_pct: number;
+  };
 }
 
-function vramBarColor(pct: number): string {
-  if (pct >= 90) return "bg-[#E11D48]";
-  if (pct >= 75) return "bg-[#D97706]";
+function vramBarColor(pct: number, alertPct: number): string {
+  if (pct >= alertPct) return "bg-[#E11D48]";
+  if (pct >= Math.max(50, alertPct - 15)) return "bg-[#D97706]";
   return "bg-[#10B981]";
 }
 
@@ -97,6 +101,8 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
   }
 
   const k = data?.kpis;
+  const errAlertPct = data?.alerts?.error_rate_pct ?? 10;
+  const vramAlertPct = data?.alerts?.vram_pct ?? 90;
   const vramPct = k && k.vram_total_gb > 0 ? (k.vram_used_gb / k.vram_total_gb) * 100 : 0;
   const isDark = theme === "dark";
 
@@ -163,6 +169,7 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
             label: t("errorRate15m"),
             val: `${k?.error_rate_15m ?? 0}%`,
             sub: `${data?.recent_errors.length ?? 0} ${t("errors").toLowerCase()}`,
+            alert: (k?.error_rate_15m ?? 0) >= errAlertPct && (k?.calls_15m ?? 0) > 0,
           },
           {
             label: t("healthyMachines"),
@@ -184,7 +191,11 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
               <div className="flex items-baseline gap-1 min-w-0">
                 <OdometerNumber
                   value={cell.val}
-                  className="text-[22px] sm:text-[24px] font-medium tracking-[-0.03em] text-[#111111] dark:text-[#F5F5F4] leading-none"
+                  className={`text-[22px] sm:text-[24px] font-medium tracking-[-0.03em] leading-none ${
+                    "alert" in cell && cell.alert
+                      ? "text-[#E11D48]"
+                      : "text-[#111111] dark:text-[#F5F5F4]"
+                  }`}
                 />
                 {cell.unit && (
                   <span className="font-mono text-[11px] text-[#8A8A84] dark:text-[#71717A] truncate">
@@ -409,13 +420,13 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
                     <div className="flex items-center gap-2.5">
                       <div className="flex-1 h-1.5 bg-[#EAEAE6] dark:bg-white/[0.08] rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all ${vramBarColor(g.memory_percent)}`}
+                          className={`h-full rounded-full transition-all ${vramBarColor(g.memory_percent, vramAlertPct)}`}
                           style={{ width: `${Math.min(100, g.memory_percent)}%` }}
                         />
                       </div>
                       <Sparkline
                         values={gpuHistoryRef.current[g.index] || [g.memory_percent]}
-                        color={g.memory_percent >= 90 ? "#E11D48" : g.memory_percent >= 75 ? "#D97706" : "#10B981"}
+                        color={g.memory_percent >= vramAlertPct ? "#E11D48" : g.memory_percent >= Math.max(50, vramAlertPct - 15) ? "#D97706" : "#10B981"}
                         height={16}
                         className="w-12"
                       />

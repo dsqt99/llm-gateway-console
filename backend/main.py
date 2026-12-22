@@ -33,6 +33,9 @@ from config import (
     COOKIE_SECURE,
     CORS_ORIGINS,
     DATA_DIR,
+    DB_PATH,
+    ENABLE_LOCAL_DOCKER,
+    ENABLE_LOCAL_NVIDIA_SMI,
     FRONTEND_DIST_DIR,
     GATEWAY_ADMIN_USER,
     GATEWAY_HOST,
@@ -40,11 +43,14 @@ from config import (
     LITELLM_API_BASE,
     LITELLM_PUBLIC_BASE_URL,
     LOG_LEVEL,
+    POLL_INTERVAL_SEC,
+    SESSION_IDLE_MINUTES,
+    SESSION_TTL_HOURS,
     get_bootstrap_admin_password,
     get_ingest_secret,
     get_litellm_master_key,
 )
-from db import db_session, init_db, utc_now_iso
+from db import db_session, get_setting_value, init_db, prune_old_requests, utc_now_iso
 from litellm_sync import bootstrap_from_litellm_and_docker, sync_to_litellm_config, sync_virtual_keys_file
 from live_state import live_state
 from security import (
@@ -512,6 +518,8 @@ async def get_overview(_user: Dict[str, Any] = Depends(require_user)):
             FROM requests WHERE status != 'success' ORDER BY timestamp DESC LIMIT 8
             """
         ).fetchall()
+        err_thresh = float(get_setting_value(conn, "alert_error_rate_pct", 10))
+        vram_thresh = float(get_setting_value(conn, "alert_vram_pct", 90))
 
     all_gpus = live_state.get_all_gpus()
     total_vram = sum(g["memory_total_mb"] for g in all_gpus)
@@ -542,6 +550,10 @@ async def get_overview(_user: Dict[str, Any] = Depends(require_user)):
         "calls_per_minute": snap["calls_per_minute"],
         "recent_errors": [dict(r) for r in recent_errors],
         "gpus": all_gpus,
+        "alerts": {
+            "error_rate_pct": err_thresh,
+            "vram_pct": vram_thresh,
+        },
     }
 
 
@@ -1882,14 +1894,42 @@ async def revoke_other_sessions(request: Request, user: Dict[str, Any] = Depends
 @app.get("/api/settings")
 async def get_settings(_user: Dict[str, Any] = Depends(require_user)):
     with db_session() as conn:
-        rows = conn.execute("SELECT key, value_json, updated_at FROM settings").fetchall()
-    out = {}
-    for r in rows:
-        try:
-            out[r["key"]] = json.loads(r["value_json"])
-        except Exception:
-            out[r["key"]] = r["value_json"]
-    return {"settings": out}
+        retention_days = int(get_setting_value(conn, "retention_days", 30))
+        alert_error_rate_pct = float(get_setting_value(conn, "alert_error_rate_pct", 10))
+        alert_vram_pct = float(get_setting_value(conn, "alert_vram_pct", 90))
+        request_rows = int(conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0])
+
+    db_size_mb = 0.0
+    try:
+        total_bytes = DB_PATH.stat().st_size if DB_PATH.exists() else 0
+        wal_path = Path(str(DB_PATH) + "-wal")
+        if wal_path.exists():
+            total_bytes += wal_path.stat().st_size
+        db_size_mb = round(total_bytes / (1024 * 1024), 2)
+    except OSError:
+        pass
+
+    return {
+        "settings": {
+            "retention_days": retention_days,
+            "alert_error_rate_pct": alert_error_rate_pct,
+            "alert_vram_pct": alert_vram_pct,
+        },
+        "runtime": {
+            "litellm_api_base": LITELLM_API_BASE,
+            "litellm_public_base_url": LITELLM_PUBLIC_BASE_URL,
+            "has_master_key": bool(get_litellm_master_key()),
+            "litellm_healthy": live_state.litellm_healthy,
+            "enable_local_docker": ENABLE_LOCAL_DOCKER,
+            "enable_local_nvidia_smi": ENABLE_LOCAL_NVIDIA_SMI,
+            "cookie_secure": COOKIE_SECURE,
+            "poll_interval_sec": POLL_INTERVAL_SEC,
+            "session_ttl_hours": SESSION_TTL_HOURS,
+            "session_idle_minutes": SESSION_IDLE_MINUTES,
+            "request_rows": request_rows,
+            "db_size_mb": db_size_mb,
+        },
+    }
 
 
 @app.put("/api/settings")
@@ -1898,28 +1938,51 @@ async def update_settings(
     request: Request,
     admin: Dict[str, Any] = Depends(require_role("admin")),
 ):
-    allowed_keys = {
-        "gateway_name",
-        "gateway_subtitle",
-        "litellm_api_base",
-        "prometheus_url",
-        "poll_interval_sec",
-        "retention_days",
-        "alert_error_rate_pct",
-        "alert_vram_pct",
-        "virtual_key_auth_enabled",
+    validators = {
+        "retention_days": (1, 365, int),
+        "alert_error_rate_pct": (1, 100, float),
+        "alert_vram_pct": (50, 100, float),
     }
+    updates: Dict[str, Any] = {}
+    for k, v in payload.settings.items():
+        if k not in validators:
+            continue
+        lo, hi, cast_fn = validators[k]
+        try:
+            num = cast_fn(v)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail=f"Invalid numeric value for {k}.")
+        if num < lo or num > hi:
+            raise HTTPException(status_code=400, detail=f"{k} must be between {lo} and {hi}.")
+        updates[k] = num
+
     now = utc_now_iso()
     with db_session() as conn:
-        for k, v in payload.settings.items():
-            if k not in allowed_keys:
-                continue
+        for k, v in updates.items():
             conn.execute(
                 "INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
                 (k, json.dumps(v), now),
             )
-    record_audit(admin["username"], admin["role"], "settings_update", "settings", "global", _client_ip(request))
-    return {"ok": True}
+    record_audit(admin["username"], admin["role"], "settings_update", "settings", "global", _client_ip(request), updates)
+    return {"ok": True, "settings": updates}
+
+
+@app.post("/api/settings/prune")
+async def prune_settings_requests(
+    request: Request,
+    admin: Dict[str, Any] = Depends(require_role("admin")),
+):
+    deleted, days, remaining = await asyncio.to_thread(prune_old_requests)
+    record_audit(
+        admin["username"],
+        admin["role"],
+        "requests_prune",
+        "requests",
+        f">{days}d",
+        _client_ip(request),
+        {"deleted": deleted, "retention_days": days, "remaining": remaining},
+    )
+    return {"ok": True, "deleted": deleted, "retention_days": days, "remaining": remaining}
 
 
 # ----------------- Static SPA Serving -----------------

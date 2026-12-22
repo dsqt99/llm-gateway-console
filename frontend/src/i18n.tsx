@@ -269,8 +269,23 @@ const DICT = {
 
     // Settings
     settingsTitle: "Settings",
-    settingsSubtitle: "Gateway endpoints, telemetry thresholds, and retention policy",
+    settingsSubtitle: "Alert thresholds, request log retention, and live runtime environment",
     saveSettings: "Save Settings",
+    alertsSection: "Alerts & Thresholds",
+    retentionSection: "Log Retention & Storage",
+    retentionDaysLabel: "Request log retention (days)",
+    errorRateThreshold: "Error rate alert threshold (%)",
+    vramThreshold: "VRAM alert threshold (%)",
+    pruneNow: "Prune old logs now",
+    pruning: "Pruning...",
+    prunedResult: "Deleted old requests",
+    storageUsage: "Stored requests",
+    runtimeSectionTitle: "Runtime & Security",
+    runtimeEnvHint: "Endpoints and local integrations are managed via .env and Docker Compose overlays (read-only here).",
+    remoteOnly: "Remote-only",
+    configured: "Configured",
+    notSet: "Not set",
+    settingsSaved: "Settings saved.",
 
     // Multi-provider UI
     editUpstream: "Edit upstream",
@@ -551,8 +566,23 @@ const DICT = {
 
     // Settings
     settingsTitle: "Cài đặt",
-    settingsSubtitle: "Địa chỉ cổng gateway, ngưỡng cảnh báo và thời gian lưu trữ log",
+    settingsSubtitle: "Ngưỡng cảnh báo, chính sách lưu trữ log và cấu hình runtime đang chạy",
     saveSettings: "Lưu cài đặt",
+    alertsSection: "Ngưỡng cảnh báo",
+    retentionSection: "Lưu trữ log & Dung lượng",
+    retentionDaysLabel: "Số ngày lưu request log",
+    errorRateThreshold: "Ngưỡng cảnh báo tỷ lệ lỗi (%)",
+    vramThreshold: "Ngưỡng cảnh báo VRAM (%)",
+    pruneNow: "Dọn log cũ ngay",
+    pruning: "Đang dọn...",
+    prunedResult: "Đã xóa request cũ",
+    storageUsage: "Request đang lưu",
+    runtimeSectionTitle: "Runtime & Bảo mật",
+    runtimeEnvHint: "Địa chỉ cổng và cờ tích hợp local được quản lý qua .env và Docker Compose overlay (chỉ đọc tại đây).",
+    remoteOnly: "Chỉ Remote",
+    configured: "Đã cấu hình",
+    notSet: "Chưa đặt",
+    settingsSaved: "Đã lưu cài đặt.",
 
     // Multi-provider UI
     editUpstream: "Sửa upstream",
