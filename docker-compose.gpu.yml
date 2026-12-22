@@ -1,0 +1,17 @@
+# Optional overlay for NVIDIA GPU telemetry via nvidia-smi inside the container.
+# Requires NVIDIA Container Toolkit on the host.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+services:
+  llm-gateway-console:
+    environment:
+      - ENABLE_LOCAL_NVIDIA_SMI=true
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

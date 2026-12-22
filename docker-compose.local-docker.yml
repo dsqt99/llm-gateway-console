@@ -1,0 +1,10 @@
+# Optional overlay to enable local Docker socket inspection & container lifecycle controls
+# when running the console on the same host as your vLLM/Ollama containers.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.local-docker.yml up -d --build
+services:
+  llm-gateway-console:
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - ENABLE_LOCAL_DOCKER=true

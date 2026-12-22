@@ -90,10 +90,10 @@ While LiteLLM handles OpenAI-compatible routing and fallback across upstream end
 - **vLLM Prometheus Scraping:** Parses `vllm:num_requests_running`, `vllm:num_requests_waiting`, KV-cache usage (`%`), and generation token deltas directly from each worker's `/metrics` endpoint.
 
 ### LiteLLM Control Plane
-- **Upstreams & `litellm_config.yaml` Sync:** Auto-bootstraps machines, upstreams, and routing rules from `litellm_config.yaml` on initial startup and lets admins manage upstream targets, capabilities (`vision`, `tools`, `reasoning`), token limits, and parallelism.
+- **Multi-Provider Upstreams & `litellm_config.yaml` Sync:** Create, edit, and remove upstreams directly from the UI with built-in presets for **vLLM, Ollama, SGLang, OpenAI, Anthropic, Anthropic-Compatible, Google Gemini, and custom OpenAI-compatible APIs**; optional `api_base` for native cloud providers, `api_key_ref` (`os.environ/VAR_NAME` recommended, masked in API responses), capability checkboxes (`vision`, `tools`, `reasoning`), token limits, and parallelism.
 - **Routing Rules:** Configure `simple-shuffle`, `least-busy`, `latency-based-routing`, `usage-based-routing-v2`, and `primary-with-fallback` policies.
 - **Virtual API Keys:** Create and edit gateway keys using an interactive upstream model picker (`All models (*)` or per-model/custom alias scopes), **RPM & TPM** rate-limit inputs with quick presets, and instant active/disabled toggling.
-- **Benchmarks & SDK Connect:** Upstream-aware model selector prioritizing healthy `chat` models, inline per-run error diagnostics for TTFT / `tok/s` benchmarks, and copy-ready OpenAI SDK / `curl` connection snippets.
+- **Benchmarks & SDK Connect:** Upstream-aware model selector prioritizing healthy `chat` models, inline per-run error diagnostics for TTFT / `tok/s` benchmarks, and copy-ready SDK / `curl` snippets for both **OpenAI-Compatible** (`/v1/chat/completions`) and **Anthropic-Compatible** (`/v1/messages`).
 
 ### Analytics, UX & Security
 - **Pages Included:** Overview, Performance, Usage, Live Map, Routing Rules, Requests Log, Upstreams, Machines, Benchmarks, API Keys, Connect, Users & Roles, Audit Log, Account, and Settings.
@@ -143,8 +143,8 @@ flowchart LR
 
 ### Prerequisites
 - Docker Engine & Docker Compose v2
-- An existing LiteLLM + vLLM stack running on a Docker network (or reachable via HTTP)
-- *(Optional)* NVIDIA driver / `nvidia-smi` on the host if you want live GPU VRAM/utilization telemetry
+- A LiteLLM Proxy or vLLM / Ollama / OpenAI-compatible endpoints reachable over HTTP
+- *(Optional)* NVIDIA driver & NVIDIA Container Toolkit if you want live GPU VRAM/utilization telemetry via `docker-compose.gpu.yml`
 
 ### 1. Clone and Configure
 
@@ -152,20 +152,23 @@ flowchart LR
 git clone https://github.com/dsqt99/llm-gateway-console.git
 cd llm-gateway-console
 cp .env.example .env
+cp examples/litellm_config.example.yaml workspace/litellm_config.yaml
 ```
 
-Edit `.env` to point to your LiteLLM stack directory and network:
+Edit `.env` to match your environment:
 
 ```env
+GATEWAY_BIND_HOST=127.0.0.1
 GATEWAY_CONSOLE_PORT=8060
 
-# Host path containing litellm_config.yaml, .env, and logs/audit.log
-LITELLM_DIR=/path/to/litellm-stack
-VLLM_DOCKER_NETWORK=vllm-docker_vllm_default
+# Workspace directory mounted to /workspace (litellm_config.yaml, optional .env, logs/audit.log)
+GATEWAY_WORKSPACE_DIR=./workspace
 
-# Internal Docker DNS endpoints (or host URLs)
-LITELLM_API_BASE=http://vllm-litellm:4000
-PROMETHEUS_URL=http://vllm-prometheus:9090
+# Internal LiteLLM URL (for probes/benchmarks) and public URL (shown in SDK snippets)
+LITELLM_API_BASE=http://host.docker.internal:4000
+LITELLM_PUBLIC_BASE_URL=http://localhost:4000
+LITELLM_MASTER_KEY=
+PROMETHEUS_URL=http://host.docker.internal:9090
 
 # Admin credentials (recommended before exposing externally)
 GATEWAY_ADMIN_USER=admin
@@ -175,7 +178,17 @@ GATEWAY_ADMIN_PASSWORD=replace-with-a-strong-password
 ### 2. Build & Start
 
 ```bash
+# Standalone remote-first mode (default — no docker.sock mount or local GPU required)
 docker compose up -d --build
+
+# Join an existing external Docker network (set GATEWAY_DOCKER_NETWORK in .env)
+docker compose -f docker-compose.yml -f docker-compose.external-network.yml up -d --build
+
+# Enable local Docker container inspection/lifecycle controls (mounts /var/run/docker.sock)
+docker compose -f docker-compose.yml -f docker-compose.local-docker.yml up -d --build
+
+# Enable local NVIDIA GPU telemetry (nvidia-smi)
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
 Open `http://127.0.0.1:8060` in your browser.
@@ -184,15 +197,28 @@ Open `http://127.0.0.1:8060` in your browser.
 
 ---
 
+## Adding vLLM, Ollama, or Any Custom LLM API from the UI
+
+You can manage providers directly from the console without hand-editing YAML:
+
+1. **Upstreams → Add upstream:** Pick a provider preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, or `Custom API`), fill in `Model (Alias)`, `Upstream Model`, `API Base URL` (optional for native cloud providers; required for `Anthropic-Compatible` / `Custom API`), `API Key / Env reference` (`os.environ/OPENAI_API_KEY` recommended, or `EMPTY` for local servers), and toggle capabilities (`Vision`, `Tools`, `Reasoning`). Existing entries can be edited inline at any time.
+2. **Sync to LiteLLM:** Click **Sync config** to atomically write `workspace/litellm_config.yaml` (with a `.bak` backup).
+3. **Machines → Add machine:** Choose **`Self-hosted (Offline)`** or **`Cloud API (Online)`**, edit machines inline, configure **`API Key / Env reference`** for authenticated probing, and expand advanced telemetry to set a **`Remote GPU Metrics URL`** (DCGM Exporter `:9400/metrics` or `nvidia_gpu_exporter` `:9835/metrics`). After probing, click **`Import models`** to register discovered models straight into Upstreams. Remote GPU hosts behind NAT can also push telemetry JSON to `POST /api/ingest/gpu` using `X-Gateway-Ingest-Secret`.
+
+---
+
 ## Environment Variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `GATEWAY_BIND_HOST` | `127.0.0.1` | Host interface address to bind |
 | `GATEWAY_CONSOLE_PORT` | `8060` | Host port mapped to the web UI & API |
-| `LITELLM_DIR` | `/path/to/litellm-stack` | Host directory mounted to `/workspace` (`litellm_config.yaml`, `.env`, `logs/`) |
-| `VLLM_DOCKER_NETWORK` | `vllm-docker_vllm_default` | External Docker network shared with LiteLLM & vLLM containers |
-| `LITELLM_API_BASE` | `http://vllm-litellm:4000` | LiteLLM Proxy URL used for liveliness probes and live proxy tests |
-| `PROMETHEUS_URL` | `http://vllm-prometheus:9090` | Prometheus base URL (when configured) |
+| `GATEWAY_WORKSPACE_DIR` | `./workspace` | Host directory mounted to `/workspace` (`litellm_config.yaml`, `.env`, `logs/`) |
+| `LITELLM_API_BASE` | `http://host.docker.internal:4000` | Internal LiteLLM Proxy URL used for liveliness probes and benchmarks |
+| `LITELLM_PUBLIC_BASE_URL` | `http://localhost:4000` | Public LiteLLM URL shown on the **Connect** page SDK snippets |
+| `LITELLM_MASTER_KEY` | *(empty)* | Master key for probe/benchmark calls (also read from `${GATEWAY_WORKSPACE_DIR}/.env` if present) |
+| `PROMETHEUS_URL` | `http://host.docker.internal:9090` | Prometheus base URL (optional) |
+| `GATEWAY_DOCKER_NETWORK` | `llm-network` | External Docker network name used with `docker-compose.external-network.yml` |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS/TLS (`__Host-` cookies require HTTPS) |
 | `GATEWAY_CORS_ORIGINS` | `http://127.0.0.1:8060,http://localhost:8060` | Comma-separated allowed origins (wildcards `*` are rejected) |
 | `GATEWAY_ADMIN_USER` | `admin` | Default administrator username |
@@ -201,6 +227,10 @@ Open `http://127.0.0.1:8060` in your browser.
 | `GATEWAY_INGEST_SECRET` | *(auto-generated)* | Secret for `/api/ingest` callbacks (`./data/.ingest_secret` if unset) |
 | `SESSION_TTL_HOURS` | `24` | Absolute session lifetime in hours |
 | `SESSION_IDLE_MINUTES` | `240` | Sliding idle session timeout in minutes |
+| `GATEWAY_POLL_INTERVAL_SEC` | `2` | Telemetry polling interval in seconds |
+| `GATEWAY_LOG_LEVEL` | `INFO` | Backend log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `ENABLE_LOCAL_DOCKER` | `false` | Enable local Docker container inspection/actions (used with `docker-compose.local-docker.yml`) |
+| `ENABLE_LOCAL_NVIDIA_SMI` | `false` | Enable local `nvidia-smi` polling (used with `docker-compose.gpu.yml`) |
 
 ---
 
@@ -245,7 +275,7 @@ server {
 
 ## LiteLLM Audit Log Integration
 
-`AuditLogTailer` continuously tails `${LITELLM_DIR}/logs/audit.log` (seeking only the trailing bytes on startup so multi-gigabyte logs never block boot) and ingests JSON-line events in the following format:
+`AuditLogTailer` continuously tails `${GATEWAY_WORKSPACE_DIR}/logs/audit.log` (seeking only the trailing bytes on startup so multi-gigabyte logs never block boot) and ingests JSON-line events in the following format:
 
 ```json
 {
@@ -318,13 +348,21 @@ llm-gateway-console/
 │   │   ├── types.ts         # Shared telemetry & gateway API types
 │   │   └── App.tsx
 │   └── package.json
+├── examples/
+│   └── litellm_config.example.yaml  # Sample vLLM + Ollama + OpenAI + Anthropic config
+├── workspace/               # Default runtime workspace mounted to /workspace
 ├── docs/
 │   ├── screenshots/         # UI showcase screenshots
 │   ├── demo.gif             # Inline README walkthrough animation
 │   └── demo.mp4             # Full-resolution walkthrough video
-├── docker-compose.yml
+├── .github/workflows/ci.yml # CI for frontend build, backend smoke check & compose
+├── docker-compose.yml       # Default standalone Compose config
+├── docker-compose.external-network.yml  # Overlay to join an external Docker network
+├── docker-compose.gpu.yml   # Overlay for NVIDIA GPU telemetry
 ├── Dockerfile
 ├── .env.example
+├── CONTRIBUTING.md
+├── SECURITY.md
 ├── README.md                # Vietnamese documentation (default)
 ├── README.en.md             # English documentation
 ├── LICENSE
@@ -335,13 +373,13 @@ llm-gateway-console/
 
 ## Security Notes
 
-- **Never commit `.env` or `./data/`**: SQLite databases, generated session/ingest secrets (`.session_secret`, `.ingest_secret`), and `.bootstrap_credentials` live in `./data/`.
-- **Docker Socket Access**: Mounting `/var/run/docker.sock` allows machine slot discovery and admin container lifecycle actions. Restrict network exposure behind a trusted reverse proxy and enforce strong admin passwords.
+- **Never commit `.env`, `./data/`, or runtime files under `./workspace/`**: SQLite databases, generated session/ingest secrets (`.session_secret`, `.ingest_secret`), and `.bootstrap_credentials` live in `./data/`.
+- **Docker Socket Access**: Mounting `/var/run/docker.sock` allows machine slot discovery and admin container lifecycle actions. See [SECURITY.md](SECURITY.md) for hardening details.
 
 ---
 
 ## Contributing & License
 
-Contributions, bug reports, and feature PRs are welcome! Please keep secrets and environment-specific paths out of commits and follow standard TypeScript / PEP 8 conventions.
+Contributions, bug reports, and feature PRs are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 Released under the [MIT License](LICENSE).

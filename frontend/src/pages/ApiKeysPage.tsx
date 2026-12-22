@@ -395,7 +395,7 @@ export const ApiKeysPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                       pattern="^[a-zA-Z0-9_.-]+$"
                       autoFocus={!editingKey}
                       className="input-field font-mono text-[12.5px] disabled:opacity-60"
-                      placeholder="openwebui-prod"
+                      placeholder="my-app-prod"
                     />
                     <p className="text-[11px] text-[#8A8A84] dark:text-[#6E6E77]">{t("keyAliasHint")}</p>
                   </div>

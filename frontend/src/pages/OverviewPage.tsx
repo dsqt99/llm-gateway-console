@@ -167,7 +167,7 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
           {
             label: t("healthyMachines"),
             val: `${k?.healthy_machines ?? 0} / ${k?.total_machines ?? 0}`,
-            sub: k?.litellm_healthy ? "LiteLLM :4000 UP" : "LiteLLM DOWN",
+            sub: k?.litellm_healthy ? "LiteLLM UP" : "LiteLLM DOWN",
           },
           {
             label: t("gpuVramUsed"),
@@ -386,38 +386,50 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
           </div>
 
           <div className="divide-y divide-[#EAEAE6] dark:divide-white/[0.06]">
-            {(data?.gpus || []).map((g) => (
-              <div key={g.index} className="px-5 py-3.5 space-y-2">
-                <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-medium text-[#111111] dark:text-[#F5F5F4]">
-                    GPU {g.index} · {g.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}
-                  </span>
-                  <span className="font-mono text-[11px] text-[#575753] dark:text-[#A1A1AA] tabular-nums">
-                    {g.temperature_c}°C · {g.power_draw_w}W
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <div className="flex-1 h-1.5 bg-[#EAEAE6] dark:bg-white/[0.08] rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all ${vramBarColor(g.memory_percent)}`}
-                      style={{ width: `${Math.min(100, g.memory_percent)}%` }}
-                    />
-                  </div>
-                  <Sparkline
-                    values={gpuHistoryRef.current[g.index] || [g.memory_percent]}
-                    color={g.memory_percent >= 90 ? "#E11D48" : g.memory_percent >= 75 ? "#D97706" : "#10B981"}
-                    height={16}
-                    className="w-12"
-                  />
-                </div>
-                <div className="flex justify-between font-mono text-[11px] text-[#8A8A84] dark:text-[#6E6E77] tabular-nums">
-                  <span>
-                    {(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB ({g.memory_percent}%)
-                  </span>
-                  <span>SM {g.utilization_percent}%</span>
-                </div>
+            {(data?.gpus || []).length === 0 ? (
+              <div className="px-5 py-6 text-center text-[12px] text-[#8A8A84] dark:text-[#6E6E77]">
+                {t("noGpusConnected")}
               </div>
-            ))}
+            ) : (
+              (data?.gpus || []).map((g) => {
+                const gKey = `${g.machine_id ?? "local"}-${g.index}-${g.uuid}`;
+                const gLabel = g.machine_name
+                  ? `${g.machine_name} · GPU ${g.index}`
+                  : `GPU ${g.index} · ${g.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}`;
+                return (
+                  <div key={gKey} className="px-5 py-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="font-medium text-[#111111] dark:text-[#F5F5F4] truncate">
+                        {gLabel}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#575753] dark:text-[#A1A1AA] tabular-nums shrink-0">
+                        {g.temperature_c}°C · {g.power_draw_w}W
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex-1 h-1.5 bg-[#EAEAE6] dark:bg-white/[0.08] rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${vramBarColor(g.memory_percent)}`}
+                          style={{ width: `${Math.min(100, g.memory_percent)}%` }}
+                        />
+                      </div>
+                      <Sparkline
+                        values={gpuHistoryRef.current[g.index] || [g.memory_percent]}
+                        color={g.memory_percent >= 90 ? "#E11D48" : g.memory_percent >= 75 ? "#D97706" : "#10B981"}
+                        height={16}
+                        className="w-12"
+                      />
+                    </div>
+                    <div className="flex justify-between font-mono text-[11px] text-[#8A8A84] dark:text-[#6E6E77] tabular-nums">
+                      <span>
+                        {(g.memory_used_mb / 1024).toFixed(1)} / {(g.memory_total_mb / 1024).toFixed(1)} GB ({g.memory_percent}%)
+                      </span>
+                      <span>SM {g.utilization_percent}%</span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       </div>

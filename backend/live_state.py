@@ -16,10 +16,57 @@ class LiveStateManager:
     def __init__(self) -> None:
         self.in_flight: Dict[str, Dict[str, Any]] = {}
         self.machine_telemetry: Dict[int, Dict[str, Any]] = {}
+        self.remote_gpu_telemetry: Dict[int, Dict[str, Any]] = {}
         self.gpu_telemetry: List[Dict[str, Any]] = []
         self.litellm_healthy: bool = False
         self.ws_clients: Set[WebSocket] = set()
         self._lock = asyncio.Lock()
+
+    def handle_gpu_ingest(self, machine_id: int, machine_name: str, gpus: List[Dict[str, Any]]) -> None:
+        """Record pushed GPU telemetry from a remote host agent."""
+        normalized: List[Dict[str, Any]] = []
+        for g in gpus:
+            item = dict(g)
+            item["machine_id"] = machine_id
+            item["machine_name"] = machine_name
+            if not item.get("uuid"):
+                item["uuid"] = f"{machine_name or machine_id}-gpu-{item.get('index', 0)}"
+            total = int(item.get("memory_total_mb") or 0)
+            used = int(item.get("memory_used_mb") or 0)
+            free = int(item.get("memory_free_mb") or max(0, total - used))
+            item["memory_total_mb"] = total
+            item["memory_used_mb"] = used
+            item["memory_free_mb"] = free
+            if total > 0 and not item.get("memory_percent"):
+                item["memory_percent"] = round((used / total) * 100.0, 1)
+            normalized.append(item)
+        self.remote_gpu_telemetry[machine_id] = {
+            "updated_epoch": time.time(),
+            "gpus": normalized,
+        }
+
+    def get_all_gpus(self) -> List[Dict[str, Any]]:
+        """Aggregate per-machine remote GPUs (scraped or pushed within 90s) plus optional local GPUs."""
+        now_epoch = time.time()
+        out: List[Dict[str, Any]] = []
+        seen_machines: Set[int] = set()
+
+        for mid, tel in self.machine_telemetry.items():
+            scraped = tel.get("gpus") or []
+            if scraped:
+                out.extend(scraped)
+                seen_machines.add(mid)
+
+        for mid, entry in list(self.remote_gpu_telemetry.items()):
+            if mid in seen_machines:
+                continue
+            if now_epoch - entry.get("updated_epoch", 0.0) <= 90.0:
+                out.extend(entry.get("gpus") or [])
+                seen_machines.add(mid)
+
+        if self.gpu_telemetry:
+            out.extend(self.gpu_telemetry)
+        return out
 
     def _prune_stale_in_flight(self) -> None:
         now = time.time()
@@ -379,8 +426,18 @@ class LiveStateManager:
                 live_tok_s = baseline_tok_s[mid]
 
             gpu_indices = json.loads(md.get("gpu_indices_json") or "[]")
-            attached_gpus = [gpu_by_idx[gi] for gi in gpu_indices if gi in gpu_by_idx]
+            scraped_gpus = tel.get("gpus") or []
+            pushed_entry = self.remote_gpu_telemetry.get(mid)
+            pushed_fresh = (
+                pushed_entry["gpus"]
+                if pushed_entry and (time.time() - pushed_entry.get("updated_epoch", 0.0) <= 90.0)
+                else []
+            )
+            attached_gpus = scraped_gpus or pushed_fresh or [gpu_by_idx[gi] for gi in gpu_indices if gi in gpu_by_idx]
 
+            deployment_mode = md.get("deployment_mode") or (
+                "online" if md["machine_type"] in ("openai", "anthropic", "anthropic-compatible", "gemini") else "offline"
+            )
             m_status = tel.get("status", "Checking")
             is_offline = m_status == "Offline"
             is_active_now = busy_slots > 0 or ms["calls_15m"] > 0 or (m_status == "Healthy" and len(machine_list) < 2)
@@ -390,6 +447,7 @@ class LiveStateManager:
                 "name": md["name"],
                 "host": md["host"],
                 "machine_type": md["machine_type"],
+                "deployment_mode": deployment_mode,
                 "color": md["color"],
                 "status": m_status,
                 "busy_slots": busy_slots,

@@ -274,7 +274,7 @@ async def security_middleware(request: Request, call_next):
             resp = JSONResponse(status_code=429, content={"detail": "Too many login attempts. Try again shortly."})
             apply_security_headers(resp, is_api=True)
             return resp
-    elif path.startswith("/api/") and path != "/api/ingest/event":
+    elif path.startswith("/api/") and not path.startswith("/api/ingest/"):
         if not rate_limiter.check(f"api:{client_ip}", limit=360, window_sec=60):
             resp = JSONResponse(status_code=429, content={"detail": "API rate limit exceeded."})
             apply_security_headers(resp, is_api=True)
@@ -282,7 +282,7 @@ async def security_middleware(request: Request, call_next):
 
     # Enforce CSRF on all mutating /api/* routes except /api/ingest/event (authenticated by shared secret)
     if path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        if path != "/api/ingest/event":
+        if not path.startswith("/api/ingest/"):
             session_user = None if path == "/api/auth/login" else get_session_user(request)
             try:
                 verify_csrf_token(request, session_user=session_user)

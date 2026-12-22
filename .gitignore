@@ -3,8 +3,10 @@
 .env.local
 .env.*.local
 
-# Runtime SQLite data & generated secrets
+# Runtime SQLite data, workspace state & generated secrets
 data/
+workspace/*
+!workspace/.gitkeep
 *.db
 *.db-wal
 *.db-shm
