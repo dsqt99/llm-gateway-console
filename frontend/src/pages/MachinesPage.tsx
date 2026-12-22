@@ -22,6 +22,7 @@ const ENGINE_OPTIONS: { value: string; label: string; placeholder: string; defau
   { value: "ollama", label: "Ollama", placeholder: "http://localhost:11434", defaultSlots: 4 },
   { value: "openai", label: "OpenAI-Compatible", placeholder: "https://api.openai.com/v1", defaultSlots: 64 },
   { value: "anthropic", label: "Anthropic", placeholder: "https://api.anthropic.com", defaultSlots: 64 },
+  { value: "anthropic-compatible", label: "Anthropic-Compatible", placeholder: "https://api.example.com/anthropic", defaultSlots: 32 },
   { value: "gemini", label: "Google Gemini", placeholder: "https://generativelanguage.googleapis.com", defaultSlots: 64 },
   { value: "custom", label: "Custom LLM API", placeholder: "https://api.example.com/v1", defaultSlots: 32 },
 ];

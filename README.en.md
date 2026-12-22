@@ -90,10 +90,10 @@ While LiteLLM handles OpenAI-compatible routing and fallback across upstream end
 - **vLLM Prometheus Scraping:** Parses `vllm:num_requests_running`, `vllm:num_requests_waiting`, KV-cache usage (`%`), and generation token deltas directly from each worker's `/metrics` endpoint.
 
 ### LiteLLM Control Plane
-- **Multi-Provider Upstreams & `litellm_config.yaml` Sync:** Create, edit, and remove upstreams directly from the UI with built-in presets for **vLLM, Ollama, SGLang, OpenAI, Anthropic, Google Gemini, and custom OpenAI-compatible APIs**; optional `api_base` for native cloud providers, `api_key_ref` (`os.environ/VAR_NAME` recommended, masked in API responses), capability checkboxes (`vision`, `tools`, `reasoning`), token limits, and parallelism.
+- **Multi-Provider Upstreams & `litellm_config.yaml` Sync:** Create, edit, and remove upstreams directly from the UI with built-in presets for **vLLM, Ollama, SGLang, OpenAI, Anthropic, Anthropic-Compatible, Google Gemini, and custom OpenAI-compatible APIs**; optional `api_base` for native cloud providers, `api_key_ref` (`os.environ/VAR_NAME` recommended, masked in API responses), capability checkboxes (`vision`, `tools`, `reasoning`), token limits, and parallelism.
 - **Routing Rules:** Configure `simple-shuffle`, `least-busy`, `latency-based-routing`, `usage-based-routing-v2`, and `primary-with-fallback` policies.
 - **Virtual API Keys:** Create and edit gateway keys using an interactive upstream model picker (`All models (*)` or per-model/custom alias scopes), **RPM & TPM** rate-limit inputs with quick presets, and instant active/disabled toggling.
-- **Benchmarks & SDK Connect:** Upstream-aware model selector prioritizing healthy `chat` models, inline per-run error diagnostics for TTFT / `tok/s` benchmarks, and copy-ready OpenAI SDK / `curl` connection snippets.
+- **Benchmarks & SDK Connect:** Upstream-aware model selector prioritizing healthy `chat` models, inline per-run error diagnostics for TTFT / `tok/s` benchmarks, and copy-ready SDK / `curl` snippets for both **OpenAI-Compatible** (`/v1/chat/completions`) and **Anthropic-Compatible** (`/v1/messages`).
 
 ### Analytics, UX & Security
 - **Pages Included:** Overview, Performance, Usage, Live Map, Routing Rules, Requests Log, Upstreams, Machines, Benchmarks, API Keys, Connect, Users & Roles, Audit Log, Account, and Settings.
@@ -198,9 +198,9 @@ Open `http://127.0.0.1:8060` in your browser.
 
 You can manage providers directly from the console without hand-editing YAML:
 
-1. **Upstreams → Add upstream:** Pick a provider preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Google Gemini`, or `Custom API`), fill in `Model (Alias)`, `Upstream Model`, `API Base URL` (optional for native cloud providers), `API Key / Env reference` (`os.environ/OPENAI_API_KEY` recommended, or `EMPTY` for local servers), and toggle capabilities (`Vision`, `Tools`, `Reasoning`). Existing entries can be edited inline at any time.
+1. **Upstreams → Add upstream:** Pick a provider preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, or `Custom API`), fill in `Model (Alias)`, `Upstream Model`, `API Base URL` (optional for native cloud providers; required for `Anthropic-Compatible` / `Custom API`), `API Key / Env reference` (`os.environ/OPENAI_API_KEY` recommended, or `EMPTY` for local servers), and toggle capabilities (`Vision`, `Tools`, `Reasoning`). Existing entries can be edited inline at any time.
 2. **Sync to LiteLLM:** Click **Sync config** to atomically write `workspace/litellm_config.yaml` (with a `.bak` backup).
-3. **Machines → Add machine:** Register `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Google Gemini`, or `Custom LLM API` nodes for live probing (automatically selects `/api/tags` for Ollama, `/health` with `/v1/models` fallback for vLLM/SGLang, and `/models` for cloud/custom APIs).
+3. **Machines → Add machine:** Register `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, or `Custom LLM API` nodes for live probing (automatically selects `/api/tags` for Ollama, `/health` with `/v1/models` fallback for vLLM/SGLang, and `/models` with `/v1/messages` fallback for Anthropic / Anthropic-Compatible endpoints).
 
 ---
 

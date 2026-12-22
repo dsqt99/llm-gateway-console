@@ -52,7 +52,7 @@ jobs:
               init_db()
               bootstrap_from_litellm_and_docker()
               res = sync_to_litellm_config()
-              assert res["synced_models"] == 4, res
+              assert res["synced_models"] == 5, res
               print("Smoke test OK:", res)
           PY
 

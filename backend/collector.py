@@ -204,7 +204,7 @@ def default_probe_urls(host: str, machine_type: str) -> Tuple[str, str]:
     mtype = (machine_type or "vllm").lower()
     if mtype == "ollama":
         return f"{base}/api/tags", ""
-    if mtype in ("openai", "anthropic", "gemini", "custom"):
+    if mtype in ("openai", "anthropic", "anthropic-compatible", "gemini", "custom"):
         if base.endswith("/v1"):
             return f"{base}/models", ""
         return f"{base}/v1/models", ""
@@ -444,7 +444,8 @@ class TelemetryCollector:
         probe_latency_ms = None
         loaded_models: List[str] = []
         parsed_metrics: Dict[str, float] = {}
-        is_cloud_or_api = machine_type in ("openai", "anthropic", "gemini", "custom")
+        is_cloud_or_api = machine_type in ("openai", "anthropic", "anthropic-compatible", "gemini", "custom")
+        messages_url = f"{base_url.removesuffix('/v1')}/v1/messages" if base_url else ""
 
         if cname and dinfo and docker_status != "running":
             status = "Offline"
@@ -470,6 +471,13 @@ class TelemetryCollector:
                 elif is_cloud_or_api and r_health.status_code in (401, 403):
                     # Reachable cloud/API endpoint requiring authentication
                     status = "Healthy"
+                elif r_health.status_code == 404 and machine_type in ("anthropic", "anthropic-compatible") and messages_url:
+                    r_fb = await client.get(messages_url, timeout=2.5)
+                    probe_latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+                    if r_fb.status_code < 400 or r_fb.status_code in (401, 403, 405):
+                        status = "Healthy"
+                    else:
+                        status = "Degraded"
                 elif r_health.status_code == 404 and models_url and health_url != models_url:
                     # Fallback for OpenAI-compatible servers that expose /v1/models without /health
                     r_fb = await client.get(models_url, timeout=2.5)

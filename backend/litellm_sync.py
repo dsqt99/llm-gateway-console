@@ -27,8 +27,12 @@ def _infer_machine_type(api_base: str, upstream_model: str, mode: str, hostname:
     lower_model = upstream_model.lower()
     lower_host = hostname.lower()
     parsed = urlparse(api_base) if api_base else None
-    if lower_model.startswith("anthropic/") or "anthropic" in lower_host:
+    if lower_model.startswith("anthropic/"):
+        if api_base and "api.anthropic.com" not in lower_host:
+            return "anthropic-compatible"
         return "anthropic"
+    if "anthropic" in lower_host:
+        return "anthropic" if "api.anthropic.com" in lower_host else "anthropic-compatible"
     if lower_model.startswith("gemini/") or "generativelanguage.googleapis" in lower_host:
         return "gemini"
     if "ollama" in lower_model or "ollama" in lower_host or (parsed and parsed.port == 11434):
@@ -47,7 +51,7 @@ def _infer_machine_type(api_base: str, upstream_model: str, mode: str, hostname:
 def _default_health_metrics(root_url: str, machine_type: str) -> tuple[str, str]:
     if machine_type == "ollama":
         return f"{root_url}/api/tags", ""
-    if machine_type in ("openai", "anthropic", "gemini", "custom"):
+    if machine_type in ("openai", "anthropic", "anthropic-compatible", "gemini", "custom"):
         if root_url.endswith("/v1"):
             return f"{root_url}/models", ""
         return f"{root_url}/v1/models", ""

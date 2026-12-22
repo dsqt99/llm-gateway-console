@@ -173,7 +173,7 @@ class LoginRequest(BaseModel):
 class MachineCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
     host: str = Field(..., min_length=5, max_length=255)
-    machine_type: str = Field("vllm", pattern="^(vllm|vllm-omni|ollama|sglang|openai|anthropic|gemini|litellm|custom)$")
+    machine_type: str = Field("vllm", pattern="^(vllm|vllm-omni|ollama|sglang|openai|anthropic|anthropic-compatible|gemini|litellm|custom)$")
     metrics_url: str = Field("", max_length=255)
     health_url: str = Field("", max_length=255)
     docker_container: str = Field("", max_length=100)
@@ -1207,10 +1207,11 @@ async def probe_machine_endpoint(machine_id: int, _user: Dict[str, Any] = Depend
         raise HTTPException(status_code=404, detail="Machine not found.")
     m = dict(row)
     mtype = (m.get("machine_type") or "vllm").lower()
-    is_cloud_or_api = mtype in ("openai", "anthropic", "gemini", "custom")
+    is_cloud_or_api = mtype in ("openai", "anthropic", "anthropic-compatible", "gemini", "custom")
     docker_map = await asyncio.to_thread(_inspect_docker_containers)
     base_url, health_url, _ = resolve_machine_urls(m, docker_map)
     models_url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
+    messages_url = f"{base_url.removesuffix('/v1')}/v1/messages"
     t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=3.5) as client:
@@ -1224,6 +1225,10 @@ async def probe_machine_endpoint(machine_id: int, _user: Dict[str, Any] = Depend
                 models = [str(x.get("name")) for x in tags_models if x.get("name")]
             elif is_cloud_or_api and (health_url or "").endswith("/models") and status_code == 200:
                 models = [str(x.get("id")) for x in (rh.json().get("data") or []) if x.get("id")]
+            elif status_code == 404 and mtype in ("anthropic", "anthropic-compatible"):
+                rm = await client.get(messages_url)
+                status_code = rm.status_code
+                ok = status_code < 400 or status_code in (401, 403, 405)
             elif status_code == 404 and health_url != models_url:
                 rm = await client.get(models_url)
                 status_code = rm.status_code

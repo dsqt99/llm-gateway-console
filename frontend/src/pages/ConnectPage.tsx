@@ -20,6 +20,7 @@ export const ConnectPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const [probeOut, setProbeOut] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
   const [copiedSnippet, setCopiedSnippet] = useState<"curl" | "python" | null>(null);
+  const [protocol, setProtocol] = useState<"openai" | "anthropic">("openai");
 
   useEffect(() => {
     apiFetch<ConnectInfo>("/api/connect/info")
@@ -33,18 +34,33 @@ export const ConnectPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   }, []);
 
   const baseUrl = info?.litellm_base_url || "http://127.0.0.1:4000/v1";
+  const anthropicBaseUrl = baseUrl.replace(/\/v1\/?$/, "");
   const displayModel = model || "your-model-name";
 
-  const curlSnippet = `curl ${baseUrl}/chat/completions \\
+  const curlSnippet =
+    protocol === "openai"
+      ? `curl ${baseUrl}/chat/completions \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer YOUR_LITELLM_OR_VIRTUAL_KEY" \\
   -H "X-API-Key-Name: ${alias}" \\
   -d '{
     "model": "${displayModel}",
     "messages": [{"role": "user", "content": "Hello!"}]
+  }'`
+      : `curl ${anthropicBaseUrl}/v1/messages \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: YOUR_LITELLM_OR_VIRTUAL_KEY" \\
+  -H "anthropic-version: 2023-06-01" \\
+  -H "X-API-Key-Name: ${alias}" \\
+  -d '{
+    "model": "${displayModel}",
+    "max_tokens": 1024,
+    "messages": [{"role": "user", "content": "Hello!"}]
   }'`;
 
-  const pythonSnippet = `from openai import OpenAI
+  const pythonSnippet =
+    protocol === "openai"
+      ? `from openai import OpenAI
 
 client = OpenAI(
     base_url="${baseUrl}",
@@ -56,7 +72,21 @@ resp = client.chat.completions.create(
     model="${displayModel}",
     messages=[{"role": "user", "content": "Hello!"}],
 )
-print(resp.choices[0].message.content)`;
+print(resp.choices[0].message.content)`
+      : `from anthropic import Anthropic
+
+client = Anthropic(
+    base_url="${anthropicBaseUrl}",
+    api_key="YOUR_LITELLM_OR_VIRTUAL_KEY",
+    default_headers={"X-API-Key-Name": "${alias}"},
+)
+
+resp = client.messages.create(
+    model="${displayModel}",
+    max_tokens=1024,
+    messages=[{"role": "user", "content": "Hello!"}],
+)
+print(resp.content[0].text)`;
 
   const copySnippet = (kind: "curl" | "python", text: string) => {
     navigator.clipboard.writeText(text);
@@ -90,6 +120,31 @@ print(resp.choices[0].message.content)`;
         <p className="text-[13px] text-[#575753] dark:text-[#A1A1AA] mt-1 max-w-[65ch]">
           {t("connectSubtitle")}
         </p>
+      </div>
+
+      <div className="inline-flex rounded-lg bg-[#F5F5F3] dark:bg-[#161619] p-0.5 border border-[#EAEAE6] dark:border-white/[0.06] text-[12px]">
+        <button
+          type="button"
+          onClick={() => setProtocol("openai")}
+          className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+            protocol === "openai"
+              ? "bg-white dark:bg-[#222226] text-[#111111] dark:text-[#F5F5F4] shadow-sm"
+              : "text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-white"
+          }`}
+        >
+          OpenAI-Compatible
+        </button>
+        <button
+          type="button"
+          onClick={() => setProtocol("anthropic")}
+          className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+            protocol === "anthropic"
+              ? "bg-white dark:bg-[#222226] text-[#111111] dark:text-[#F5F5F4] shadow-sm"
+              : "text-[#787774] dark:text-[#8E8E95] hover:text-[#111111] dark:hover:text-white"
+          }`}
+        >
+          Anthropic-Compatible
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -129,7 +184,9 @@ print(resp.choices[0].message.content)`;
                 <span className="w-2 h-2 rounded-full bg-[#D4D4CE] dark:bg-white/[0.14]" />
                 <span className="w-2 h-2 rounded-full bg-[#D4D4CE] dark:bg-white/[0.14]" />
               </div>
-              <h2 className="text-[13px] font-semibold text-[#111111] dark:text-[#F5F5F4]">Python OpenAI SDK</h2>
+              <h2 className="text-[13px] font-semibold text-[#111111] dark:text-[#F5F5F4]">
+                {protocol === "openai" ? "Python OpenAI SDK" : "Python Anthropic SDK"}
+              </h2>
             </div>
             <button
               type="button"

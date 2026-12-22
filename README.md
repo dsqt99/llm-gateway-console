@@ -90,10 +90,10 @@ Trong khi LiteLLM đảm nhiệm định tuyến và fallback tới các upstrea
 - **Thu thập Prometheus của vLLM:** Đọc trực tiếp từ `/metrics` của từng worker các chỉ số `vllm:num_requests_running`, `vllm:num_requests_waiting`, phần trăm KV-cache và delta số token sinh ra.
 
 ### Bảng điều khiển quản trị LiteLLM
-- **Quản lý Upstreams đa provider & đồng bộ `litellm_config.yaml`:** Hỗ trợ thêm/sửa/xóa ngay trên UI với preset có sẵn cho **vLLM, Ollama, SGLang, OpenAI, Anthropic, Google Gemini và Custom OpenAI-compatible API**; hỗ trợ `api_base` tùy chọn cho cloud provider, trường `api_key_ref` khuyến nghị dùng `os.environ/TEN_BIEN` (tự động che khóa khi hiển thị), chọn năng lực (`vision`, `tools`, `reasoning`), giới hạn token và mức song song.
+- **Quản lý Upstreams đa provider & đồng bộ `litellm_config.yaml`:** Hỗ trợ thêm/sửa/xóa ngay trên UI với preset có sẵn cho **vLLM, Ollama, SGLang, OpenAI, Anthropic, Anthropic-Compatible, Google Gemini và Custom OpenAI-compatible API**; hỗ trợ `api_base` tùy chọn cho cloud provider, trường `api_key_ref` khuyến nghị dùng `os.environ/TEN_BIEN` (tự động che khóa khi hiển thị), chọn năng lực (`vision`, `tools`, `reasoning`), giới hạn token và mức song song.
 - **Luật định tuyến (Routing Rules):** Hỗ trợ cấu hình `simple-shuffle`, `least-busy`, `latency-based-routing`, `usage-based-routing-v2`, và `primary-with-fallback`.
 - **Virtual API Keys:** Tạo và chỉnh sửa khóa API ảo kèm trình chọn mô hình trực quan từ danh sách upstreams (`Tất cả mô hình *` hoặc chọn từng model/alias tùy chỉnh), thiết lập giới hạn **RPM & TPM** cùng preset nhanh và bật/tắt trạng thái khóa.
-- **Đo hiệu năng & Kết nối SDK:** Tự động chọn model `chat` đang `Healthy` từ danh sách upstreams để benchmark TTFT / `tok/s`, hiển thị chi tiết mã lỗi trực tiếp trên từng lần chạy, và sao chép nhanh đoạn mã mẫu OpenAI SDK / `curl`.
+- **Đo hiệu năng & Kết nối SDK:** Tự động chọn model `chat` đang `Healthy` từ danh sách upstreams để benchmark TTFT / `tok/s`, hiển thị chi tiết mã lỗi trực tiếp trên từng lần chạy, và sao chép nhanh đoạn mã mẫu cho cả **OpenAI-Compatible** (`/v1/chat/completions`) lẫn **Anthropic-Compatible** (`/v1/messages`).
 
 ### Phân tích, Trải nghiệm & Bảo mật
 - **16 màn hình chức năng đầy đủ:** Tổng quan, Hiệu năng, Lưu lượng & Token, Bản đồ trực tiếp, Luật định tuyến, Lịch sử request, Upstreams, Máy chủ GPU, Đo hiệu năng, Khóa API, Kết nối SDK, Người dùng & Quyền, Nhật ký quản trị, Tài khoản và Cài đặt.
@@ -198,9 +198,9 @@ Mở trình duyệt truy cập `http://127.0.0.1:8060`.
 
 Bạn có thể cấu hình trực tiếp trên giao diện mà không cần sửa YAML thủ công:
 
-1. **Tab `Upstreams` → Thêm upstream:** Chọn preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Google Gemini`, hoặc `Custom API`), nhập `Model (Alias)`, `Upstream Model`, `API Base URL` (tùy chọn với cloud provider mặc định), `API Key / Biến môi trường` (khuyến nghị `os.environ/OPENAI_API_KEY`, hoặc `EMPTY` với local server) và tick năng lực (`Vision`, `Tools`, `Reasoning`). Có thể bấm biểu tượng bút chì để chỉnh sửa lại bất kỳ lúc nào.
+1. **Tab `Upstreams` → Thêm upstream:** Chọn preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, hoặc `Custom API`), nhập `Model (Alias)`, `Upstream Model`, `API Base URL` (tùy chọn với cloud provider mặc định; bắt buộc với `Anthropic-Compatible` / `Custom API`), `API Key / Biến môi trường` (khuyến nghị `os.environ/OPENAI_API_KEY`, hoặc `EMPTY` với local server) và tick năng lực (`Vision`, `Tools`, `Reasoning`). Có thể bấm biểu tượng bút chì để chỉnh sửa lại bất kỳ lúc nào.
 2. **Đồng bộ sang LiteLLM:** Nhấn **`Đồng bộ cấu hình`** để ghi an toàn (atomic write + backup `.bak`) ra `workspace/litellm_config.yaml`.
-3. **Tab `Máy chủ GPU` → Thêm máy chủ:** Đăng ký endpoint `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Google Gemini`, hoặc `Custom LLM API` để theo dõi trạng thái trực tiếp (tự động chọn endpoint probe phù hợp: `/api/tags` cho Ollama, `/health` kèm fallback `/v1/models` cho vLLM/SGLang, `/models` cho các cloud/custom API).
+3. **Tab `Máy chủ GPU` → Thêm máy chủ:** Đăng ký endpoint `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Anthropic-Compatible`, `Google Gemini`, hoặc `Custom LLM API` để theo dõi trạng thái trực tiếp (tự động chọn endpoint probe phù hợp: `/api/tags` cho Ollama, `/health` kèm fallback `/v1/models` cho vLLM/SGLang, `/models` kèm fallback `/v1/messages` cho Anthropic / Anthropic-Compatible).
 
 ---
 

@@ -83,6 +83,18 @@ const PROVIDER_PRESETS: ProviderPreset[] = [
     defaultParallel: 32,
   },
   {
+    id: "anthropic-compatible",
+    label: "Anthropic-Compatible",
+    modelPrefix: "anthropic/",
+    modelPlaceholder: "anthropic/claude-sonnet-4-5",
+    defaultApiBase: "",
+    apiBasePlaceholder: "https://api.example.com/anthropic",
+    apiBaseRequired: true,
+    defaultApiKeyRef: "os.environ/ANTHROPIC_COMPAT_API_KEY",
+    apiKeyPlaceholder: "os.environ/ANTHROPIC_COMPAT_API_KEY",
+    defaultParallel: 32,
+  },
+  {
     id: "gemini",
     label: "Google Gemini",
     modelPrefix: "gemini/",
@@ -112,7 +124,9 @@ function inferPresetId(u: UpstreamRecord): string {
   const m = (u.upstream_model || "").toLowerCase();
   const base = (u.api_base || "").toLowerCase();
   if (m.startsWith("ollama")) return "ollama";
-  if (m.startsWith("anthropic/")) return "anthropic";
+  if (m.startsWith("anthropic/")) {
+    return base && !base.includes("api.anthropic.com") ? "anthropic-compatible" : "anthropic";
+  }
   if (m.startsWith("gemini/")) return "gemini";
   if (m.startsWith("hosted_vllm/")) return "vllm";
   if (m.startsWith("openai/") && !base) return "openai";
