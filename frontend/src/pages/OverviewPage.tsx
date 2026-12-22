@@ -167,7 +167,7 @@ export const OverviewPage: React.FC<{ onGoLive: () => void; theme: ThemeMode }> 
           {
             label: t("healthyMachines"),
             val: `${k?.healthy_machines ?? 0} / ${k?.total_machines ?? 0}`,
-            sub: k?.litellm_healthy ? "LiteLLM :4000 UP" : "LiteLLM DOWN",
+            sub: k?.litellm_healthy ? "LiteLLM UP" : "LiteLLM DOWN",
           },
           {
             label: t("gpuVramUsed"),

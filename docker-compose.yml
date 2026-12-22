@@ -6,12 +6,12 @@ services:
     container_name: llm-gateway-console
     restart: unless-stopped
     ports:
-      - "${GATEWAY_CONSOLE_PORT:-8060}:8060"
+      - "${GATEWAY_BIND_HOST:-127.0.0.1}:${GATEWAY_CONSOLE_PORT:-8060}:8060"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${LITELLM_DIR:-../vllm-docker}/litellm_config.yaml:/workspace/litellm_config.yaml
-      - ${LITELLM_DIR:-../vllm-docker}/.env:/workspace/.env:ro
-      - ${LITELLM_DIR:-../vllm-docker}/logs:/workspace/logs
+      - ${GATEWAY_WORKSPACE_DIR:-./workspace}:/workspace
       - ./data:/app/data
     environment:
       - GATEWAY_HOST=0.0.0.0
@@ -21,20 +21,23 @@ services:
       - LITELLM_CONFIG_PATH=/workspace/litellm_config.yaml
       - AUDIT_LOG_FILE=/workspace/logs/audit.log
       - GATEWAY_KEYS_SYNC_PATH=/workspace/logs/gateway_keys.json
-      - LITELLM_API_BASE=${LITELLM_API_BASE:-http://vllm-litellm:4000}
-      - PROMETHEUS_URL=${PROMETHEUS_URL:-http://vllm-prometheus:9090}
+      - LITELLM_API_BASE=${LITELLM_API_BASE:-http://host.docker.internal:4000}
+      - LITELLM_PUBLIC_BASE_URL=${LITELLM_PUBLIC_BASE_URL:-http://localhost:4000}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-}
+      - PROMETHEUS_URL=${PROMETHEUS_URL:-http://host.docker.internal:9090}
+      - GATEWAY_POLL_INTERVAL_SEC=${GATEWAY_POLL_INTERVAL_SEC:-2}
+      - GATEWAY_LOG_LEVEL=${GATEWAY_LOG_LEVEL:-INFO}
+      - SESSION_TTL_HOURS=${SESSION_TTL_HOURS:-24}
+      - SESSION_IDLE_MINUTES=${SESSION_IDLE_MINUTES:-240}
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - GATEWAY_SESSION_SECRET=${GATEWAY_SESSION_SECRET:-}
       - GATEWAY_INGEST_SECRET=${GATEWAY_INGEST_SECRET:-}
       - GATEWAY_ADMIN_USER=${GATEWAY_ADMIN_USER:-admin}
       - GATEWAY_ADMIN_PASSWORD=${GATEWAY_ADMIN_PASSWORD:-}
       - CORS_ORIGINS=${GATEWAY_CORS_ORIGINS:-http://127.0.0.1:8060,http://localhost:8060}
-      - NVIDIA_VISIBLE_DEVICES=all
-      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     networks:
-      - vllm_default
+      - gateway-net
 
 networks:
-  vllm_default:
-    external: true
-    name: ${VLLM_DOCKER_NETWORK:-vllm-docker_vllm_default}
+  gateway-net:
+    driver: bridge

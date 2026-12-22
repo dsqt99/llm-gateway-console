@@ -90,7 +90,7 @@ Trong khi LiteLLM đảm nhiệm định tuyến và fallback tới các upstrea
 - **Thu thập Prometheus của vLLM:** Đọc trực tiếp từ `/metrics` của từng worker các chỉ số `vllm:num_requests_running`, `vllm:num_requests_waiting`, phần trăm KV-cache và delta số token sinh ra.
 
 ### Bảng điều khiển quản trị LiteLLM
-- **Quản lý Upstreams & đồng bộ `litellm_config.yaml`:** Tự động khởi tạo máy chủ, upstream và luật định tuyến khi chạy lần đầu; cho phép thêm/xóa upstream, chỉnh năng lực (`vision`, `tools`, `reasoning`), giới hạn token và mức song song.
+- **Quản lý Upstreams đa provider & đồng bộ `litellm_config.yaml`:** Hỗ trợ thêm/sửa/xóa ngay trên UI với preset có sẵn cho **vLLM, Ollama, SGLang, OpenAI, Anthropic, Google Gemini và Custom OpenAI-compatible API**; hỗ trợ `api_base` tùy chọn cho cloud provider, trường `api_key_ref` khuyến nghị dùng `os.environ/TEN_BIEN` (tự động che khóa khi hiển thị), chọn năng lực (`vision`, `tools`, `reasoning`), giới hạn token và mức song song.
 - **Luật định tuyến (Routing Rules):** Hỗ trợ cấu hình `simple-shuffle`, `least-busy`, `latency-based-routing`, `usage-based-routing-v2`, và `primary-with-fallback`.
 - **Virtual API Keys:** Tạo và chỉnh sửa khóa API ảo kèm trình chọn mô hình trực quan từ danh sách upstreams (`Tất cả mô hình *` hoặc chọn từng model/alias tùy chỉnh), thiết lập giới hạn **RPM & TPM** cùng preset nhanh và bật/tắt trạng thái khóa.
 - **Đo hiệu năng & Kết nối SDK:** Tự động chọn model `chat` đang `Healthy` từ danh sách upstreams để benchmark TTFT / `tok/s`, hiển thị chi tiết mã lỗi trực tiếp trên từng lần chạy, và sao chép nhanh đoạn mã mẫu OpenAI SDK / `curl`.
@@ -143,8 +143,8 @@ flowchart LR
 
 ### Yêu cầu trước khi chạy
 - Docker Engine & Docker Compose v2
-- Đã có sẵn cụm LiteLLM + vLLM chạy trong Docker network (hoặc truy cập được qua HTTP)
-- *(Tùy chọn)* Driver NVIDIA / `nvidia-smi` trên máy host nếu muốn theo dõi VRAM và nhiệt độ GPU trực tiếp
+- LiteLLM Proxy hoặc các upstream vLLM / Ollama / OpenAI-compatible truy cập được qua HTTP
+- *(Tùy chọn)* Driver NVIDIA & NVIDIA Container Toolkit nếu muốn theo dõi VRAM và nhiệt độ GPU trực tiếp qua overlay `docker-compose.gpu.yml`
 
 ### 1. Clone repo và cấu hình `.env`
 
@@ -152,20 +152,23 @@ flowchart LR
 git clone https://github.com/dsqt99/llm-gateway-console.git
 cd llm-gateway-console
 cp .env.example .env
+cp examples/litellm_config.example.yaml workspace/litellm_config.yaml
 ```
 
-Chỉnh sửa file `.env` trỏ đúng tới thư mục chứa stack LiteLLM và Docker network của bạn:
+Chỉnh sửa file `.env` theo môi trường của bạn:
 
 ```env
+GATEWAY_BIND_HOST=127.0.0.1
 GATEWAY_CONSOLE_PORT=8060
 
-# Đường dẫn thư mục host chứa litellm_config.yaml, .env và logs/audit.log
-LITELLM_DIR=/path/to/litellm-stack
-VLLM_DOCKER_NETWORK=vllm-docker_vllm_default
+# Thư mục workspace mount vào /workspace (chứa litellm_config.yaml, .env tùy chọn, logs/audit.log)
+GATEWAY_WORKSPACE_DIR=./workspace
 
-# Địa chỉ nội bộ Docker DNS (hoặc URL máy host)
-LITELLM_API_BASE=http://vllm-litellm:4000
-PROMETHEUS_URL=http://vllm-prometheus:9090
+# Địa chỉ LiteLLM nội bộ (backend dùng để probe/benchmark) & public (hiển thị trong mẫu SDK)
+LITELLM_API_BASE=http://host.docker.internal:4000
+LITELLM_PUBLIC_BASE_URL=http://localhost:4000
+LITELLM_MASTER_KEY=
+PROMETHEUS_URL=http://host.docker.internal:9090
 
 # Tài khoản admin (nên đặt mật khẩu mạnh trước khi mở ra ngoài)
 GATEWAY_ADMIN_USER=admin
@@ -175,7 +178,14 @@ GATEWAY_ADMIN_PASSWORD=replace-with-a-strong-password
 ### 2. Build & Khởi chạy
 
 ```bash
+# Chạy độc lập (mặc định — không yêu cầu Docker network ngoài hay GPU)
 docker compose up -d --build
+
+# Kết nối chung vào một external Docker network có sẵn (đặt GATEWAY_DOCKER_NETWORK trong .env)
+docker compose -f docker-compose.yml -f docker-compose.external-network.yml up -d --build
+
+# Bật thêm giám sát GPU NVIDIA (nvidia-smi)
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 ```
 
 Mở trình duyệt truy cập `http://127.0.0.1:8060`.
@@ -184,15 +194,28 @@ Mở trình duyệt truy cập `http://127.0.0.1:8060`.
 
 ---
 
+## Thêm vLLM, Ollama hoặc LLM API tùy chỉnh trên UI
+
+Bạn có thể cấu hình trực tiếp trên giao diện mà không cần sửa YAML thủ công:
+
+1. **Tab `Upstreams` → Thêm upstream:** Chọn preset (`vLLM`, `Ollama`, `SGLang`, `OpenAI`, `Anthropic`, `Google Gemini`, hoặc `Custom API`), nhập `Model (Alias)`, `Upstream Model`, `API Base URL` (tùy chọn với cloud provider mặc định), `API Key / Biến môi trường` (khuyến nghị `os.environ/OPENAI_API_KEY`, hoặc `EMPTY` với local server) và tick năng lực (`Vision`, `Tools`, `Reasoning`). Có thể bấm biểu tượng bút chì để chỉnh sửa lại bất kỳ lúc nào.
+2. **Đồng bộ sang LiteLLM:** Nhấn **`Đồng bộ cấu hình`** để ghi an toàn (atomic write + backup `.bak`) ra `workspace/litellm_config.yaml`.
+3. **Tab `Máy chủ GPU` → Thêm máy chủ:** Đăng ký endpoint `vLLM`, `SGLang`, `Ollama`, `OpenAI-Compatible`, `Anthropic`, `Google Gemini`, hoặc `Custom LLM API` để theo dõi trạng thái trực tiếp (tự động chọn endpoint probe phù hợp: `/api/tags` cho Ollama, `/health` kèm fallback `/v1/models` cho vLLM/SGLang, `/models` cho các cloud/custom API).
+
+---
+
 ## Biến môi trường
 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
+| `GATEWAY_BIND_HOST` | `127.0.0.1` | Địa chỉ IP bind trên máy host |
 | `GATEWAY_CONSOLE_PORT` | `8060` | Cổng host ánh xạ ra giao diện web & API |
-| `LITELLM_DIR` | `/path/to/litellm-stack` | Thư mục host mount vào `/workspace` (`litellm_config.yaml`, `.env`, `logs/`) |
-| `VLLM_DOCKER_NETWORK` | `vllm-docker_vllm_default` | Docker network external dùng chung với các container LiteLLM & vLLM |
-| `LITELLM_API_BASE` | `http://vllm-litellm:4000` | URL LiteLLM Proxy dùng để kiểm tra health và gửi request probe |
-| `PROMETHEUS_URL` | `http://vllm-prometheus:9090` | Địa chỉ Prometheus (nếu có sử dụng) |
+| `GATEWAY_WORKSPACE_DIR` | `./workspace` | Thư mục host mount vào `/workspace` (`litellm_config.yaml`, `.env`, `logs/`) |
+| `LITELLM_API_BASE` | `http://host.docker.internal:4000` | URL LiteLLM Proxy nội bộ dùng để kiểm tra health, probe và benchmark |
+| `LITELLM_PUBLIC_BASE_URL` | `http://localhost:4000` | URL LiteLLM hiển thị trên trang **Kết nối SDK** |
+| `LITELLM_MASTER_KEY` | *(trống)* | Master key gửi request probe/benchmark (cũng tự đọc từ `${GATEWAY_WORKSPACE_DIR}/.env` nếu có) |
+| `PROMETHEUS_URL` | `http://host.docker.internal:9090` | Địa chỉ Prometheus (tùy chọn) |
+| `GATEWAY_DOCKER_NETWORK` | `llm-network` | Tên external Docker network khi dùng overlay `docker-compose.external-network.yml` |
 | `COOKIE_SECURE` | `false` | Đặt `true` khi chạy sau HTTPS/TLS (cookie `__Host-` bắt buộc có HTTPS) |
 | `GATEWAY_CORS_ORIGINS` | `http://127.0.0.1:8060,http://localhost:8060` | Danh sách origin được phép gọi API, phân cách bởi dấu phẩy (chặn wildcard `*`) |
 | `GATEWAY_ADMIN_USER` | `admin` | Tên đăng nhập tài khoản quản trị mặc định |
@@ -201,6 +224,8 @@ Mở trình duyệt truy cập `http://127.0.0.1:8060`.
 | `GATEWAY_INGEST_SECRET` | *(tự sinh ngẫu nhiên)* | Secret cho endpoint `/api/ingest` (tự lưu vào `./data/.ingest_secret` nếu bỏ trống) |
 | `SESSION_TTL_HOURS` | `24` | Thời hạn tối đa của một phiên đăng nhập (giờ) |
 | `SESSION_IDLE_MINUTES` | `240` | Thời gian tự hết hạn nếu không hoạt động (phút) |
+| `GATEWAY_POLL_INTERVAL_SEC` | `2` | Chu kỳ thu thập telemetry (giây) |
+| `GATEWAY_LOG_LEVEL` | `INFO` | Mức log backend (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 
 ---
 
@@ -245,7 +270,7 @@ server {
 
 ## Tích hợp Audit Log của LiteLLM
 
-`AuditLogTailer` đọc liên tục các dòng mới trong `${LITELLM_DIR}/logs/audit.log` (chỉ seek phần đuôi file khi khởi động nên không bị treo dù file log nặng nhiều GB) theo định dạng JSON Lines:
+`AuditLogTailer` đọc liên tục các dòng mới trong `${GATEWAY_WORKSPACE_DIR}/logs/audit.log` (chỉ seek phần đuôi file khi khởi động nên không bị treo dù file log nặng nhiều GB) theo định dạng JSON Lines:
 
 ```json
 {
@@ -318,13 +343,21 @@ llm-gateway-console/
 │   │   ├── types.ts         # Định nghĩa kiểu dữ liệu telemetry & API
 │   │   └── App.tsx
 │   └── package.json
+├── examples/
+│   └── litellm_config.example.yaml  # Mẫu cấu hình vLLM + Ollama + OpenAI + Anthropic
+├── workspace/               # Thư mục runtime mặc định mount vào /workspace
 ├── docs/
 │   ├── screenshots/         # Ảnh chụp giao diện minh họa
 │   ├── demo.gif             # GIF demo tổng quan đầu trang README
 │   └── demo.mp4             # Video demo độ phân giải cao
-├── docker-compose.yml
+├── .github/workflows/ci.yml # CI kiểm tra frontend build, backend smoke test & compose
+├── docker-compose.yml       # Cấu hình chạy độc lập mặc định
+├── docker-compose.external-network.yml  # Overlay nối external Docker network
+├── docker-compose.gpu.yml   # Overlay bật NVIDIA GPU telemetry
 ├── Dockerfile
 ├── .env.example
+├── CONTRIBUTING.md
+├── SECURITY.md
 ├── README.md                # Tài liệu tiếng Việt (mặc định)
 ├── README.en.md             # Tài liệu tiếng Anh
 ├── LICENSE
@@ -335,13 +368,13 @@ llm-gateway-console/
 
 ## Lưu ý bảo mật
 
-- **Tuyệt đối không commit `.env` hoặc `./data/`**: Cơ sở dữ liệu SQLite, các file secret tự sinh (`.session_secret`, `.ingest_secret`) và `.bootstrap_credentials` nằm trong `./data/`.
-- **Quyền truy cập Docker Socket**: Việc mount `/var/run/docker.sock` giúp tự động đọc `--max-num-seqs`/GPU và bật/tắt container từ trang quản trị. Khi đưa lên Internet, hãy luôn đặt sau reverse proxy tin cậy và sử dụng mật khẩu admin đủ mạnh.
+- **Tuyệt đối không commit `.env`, `./data/` hoặc file runtime trong `./workspace/`**: Cơ sở dữ liệu SQLite, các file secret tự sinh (`.session_secret`, `.ingest_secret`) và `.bootstrap_credentials` nằm trong `./data/`.
+- **Quyền truy cập Docker Socket**: Việc mount `/var/run/docker.sock` giúp tự động đọc `--max-num-seqs`/GPU và bật/tắt container từ trang quản trị. Xem thêm hướng dẫn trong [SECURITY.md](SECURITY.md).
 
 ---
 
 ## Đóng góp & Giấy phép
 
-Mọi đóng góp, báo lỗi (Issue) và Pull Request đều được hoan nghênh! Vui lòng không để lộ secret hoặc đường dẫn cá nhân trong commit và tuân thủ chuẩn TypeScript / PEP 8.
+Mọi đóng góp, báo lỗi (Issue) và Pull Request đều được hoan nghênh! Xem [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở PR.
 
 Phát hành theo giấy phép [MIT License](LICENSE).

@@ -271,6 +271,16 @@ const DICT = {
     settingsTitle: "Settings",
     settingsSubtitle: "Gateway endpoints, telemetry thresholds, and retention policy",
     saveSettings: "Save Settings",
+
+    // Multi-provider UI
+    editUpstream: "Edit upstream",
+    providerPreset: "Provider preset",
+    apiKeyRefLabel: "API Key / Env reference",
+    apiKeyRefHint: "Use os.environ/VAR_NAME (recommended) to avoid storing plaintext keys in config.",
+    optionalForCloud: "Optional for native cloud providers",
+    capabilitiesLabel: "Capabilities",
+    cloudManaged: "Cloud API",
+    keyConfigured: "Key set",
   },
   vi: {
     brandTitle: "Router",
@@ -523,6 +533,16 @@ const DICT = {
     settingsTitle: "Cài đặt",
     settingsSubtitle: "Địa chỉ cổng gateway, ngưỡng cảnh báo và thời gian lưu trữ log",
     saveSettings: "Lưu cài đặt",
+
+    // Multi-provider UI
+    editUpstream: "Sửa upstream",
+    providerPreset: "Loại provider",
+    apiKeyRefLabel: "API Key / Biến môi trường",
+    apiKeyRefHint: "Khuyến nghị dùng os.environ/TEN_BIEN để không lưu khóa trực tiếp trong file cấu hình.",
+    optionalForCloud: "Không bắt buộc với cloud provider mặc định",
+    capabilitiesLabel: "Khả năng hỗ trợ",
+    cloudManaged: "Cloud API",
+    keyConfigured: "Đã đặt key",
   },
 } as const;
 

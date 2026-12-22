@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator
 
-from config import DB_PATH
+from config import DB_PATH, LITELLM_API_BASE, POLL_INTERVAL_SEC, PROMETHEUS_URL
 
 
 def utc_now_iso() -> str:
@@ -97,7 +97,8 @@ def init_db() -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 model_name TEXT NOT NULL,
                 upstream_model TEXT NOT NULL,
-                api_base TEXT NOT NULL,
+                api_base TEXT NOT NULL DEFAULT '',
+                api_key_ref TEXT NOT NULL DEFAULT '',
                 machine_id INTEGER REFERENCES machines(id) ON DELETE SET NULL,
                 mode TEXT NOT NULL DEFAULT 'chat',
                 max_parallel_requests INTEGER NOT NULL DEFAULT 16,
@@ -203,13 +204,22 @@ def init_db() -> None:
             """
         )
 
+        # Idempotent schema migrations for existing SQLite databases
+        upstream_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(upstreams)").fetchall()
+        }
+        if "api_key_ref" not in upstream_cols:
+            conn.execute(
+                "ALTER TABLE upstreams ADD COLUMN api_key_ref TEXT NOT NULL DEFAULT ''"
+            )
+
         # Ensure default settings rows exist
         default_settings = {
             "gateway_name": "Router",
             "gateway_subtitle": "admin console",
-            "litellm_api_base": "http://127.0.0.1:4000",
-            "prometheus_url": "http://127.0.0.1:9095",
-            "poll_interval_sec": 2,
+            "litellm_api_base": LITELLM_API_BASE,
+            "prometheus_url": PROMETHEUS_URL,
+            "poll_interval_sec": int(POLL_INTERVAL_SEC),
             "retention_days": 30,
             "alert_error_rate_pct": 10,
             "alert_vram_pct": 95,

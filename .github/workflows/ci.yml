@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main, public]
+  pull_request:
+    branches: [main, public]
+
+jobs:
+  frontend:
+    name: Frontend Build & Typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  backend:
+    name: Backend Syntax & Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r backend/requirements.txt
+      - run: python3 -m py_compile backend/*.py
+      - name: Isolated DB & LiteLLM sync smoke test
+        run: |
+          python3 - <<'PY'
+          import os, sys, tempfile
+          from pathlib import Path
+          with tempfile.TemporaryDirectory() as tmp:
+              os.environ["GATEWAY_DATA_DIR"] = tmp
+              os.environ["GATEWAY_DB_PATH"] = str(Path(tmp) / "gateway.db")
+              os.environ["LITELLM_CONFIG_PATH"] = str(Path(tmp) / "litellm_config.yaml")
+              Path(os.environ["LITELLM_CONFIG_PATH"]).write_text(
+                  Path("examples/litellm_config.example.yaml").read_text(encoding="utf-8"),
+                  encoding="utf-8",
+              )
+              sys.path.insert(0, "backend")
+              from db import init_db
+              from litellm_sync import bootstrap_from_litellm_and_docker, sync_to_litellm_config
+              init_db()
+              bootstrap_from_litellm_and_docker()
+              res = sync_to_litellm_config()
+              assert res["synced_models"] == 4, res
+              print("Smoke test OK:", res)
+          PY
+
+  compose:
+    name: Docker Compose Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config -q
+      - run: docker compose -f docker-compose.yml -f docker-compose.external-network.yml config -q
+      - run: docker compose -f docker-compose.yml -f docker-compose.gpu.yml config -q

@@ -146,6 +146,8 @@ export interface UpstreamRecord {
   model_name: string;
   upstream_model: string;
   api_base: string;
+  api_key_ref?: string;
+  has_api_key?: boolean;
   machine_id: number | null;
   machine_name: string;
   machine_status: string;

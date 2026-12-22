@@ -1,8 +1,8 @@
 {
   "name": "Router · Admin Console",
   "short_name": "Router",
-  "theme_color": "#141722",
-  "background_color": "#0E1015",
+  "theme_color": "#0A0A0B",
+  "background_color": "#0A0A0B",
   "display": "standalone",
   "icons": [
     {

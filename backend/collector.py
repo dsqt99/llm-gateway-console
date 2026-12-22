@@ -11,15 +11,19 @@ from urllib.parse import urlparse
 
 import httpx
 
-from config import AUDIT_LOG_FILE, LITELLM_API_BASE
+from config import (
+    AUDIT_LOG_FILE,
+    LITELLM_API_BASE,
+    POLL_INTERVAL_SEC,
+    TAIL_STARTUP_BYTES,
+    TAIL_STARTUP_MAX_LINES,
+)
 from db import db_session, utc_now_iso
 from live_state import live_state
 
 logger = logging.getLogger("gateway-console.collector")
 
 PROM_LINE_RE = re.compile(r'^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+([-+]?[0-9]*\.?[0-9]+(?:[eE][-+]?[0-9]+)?|NaN|Inf|-Inf)$')
-TAIL_STARTUP_BYTES = 2 * 1024 * 1024  # Read at most last 2MB of 1.7GB audit.log on startup
-TAIL_STARTUP_MAX_LINES = 2000
 
 
 def _parse_iso_epoch(ts: str) -> float:
@@ -99,10 +103,16 @@ def _inspect_docker_containers() -> Dict[str, Dict[str, Any]]:
                     break
             ports = (item.get("NetworkSettings") or {}).get("Ports") or {}
             host_port = None
+            known_ports = ("8000/", "8001/", "8080/", "11434/", "30000/")
             for container_port, bindings in ports.items():
-                if container_port.startswith("8000/") and bindings:
+                if container_port.startswith(known_ports) and bindings:
                     host_port = bindings[0].get("HostPort")
                     break
+            if host_port is None:
+                for container_port, bindings in ports.items():
+                    if container_port.endswith("/tcp") and bindings:
+                        host_port = bindings[0].get("HostPort")
+                        break
             cmd_tokens = (item.get("Config") or {}).get("Cmd") or item.get("Args") or []
             cmd_str = " ".join(str(x) for x in cmd_tokens) if isinstance(cmd_tokens, list) else str(cmd_tokens)
             max_seqs_match = re.search(r"--max-num-seqs(?:=|\s+)(\d+)", cmd_str)
@@ -186,11 +196,27 @@ def _query_nvidia_smi() -> List[Dict[str, Any]]:
     return gpus
 
 
+def default_probe_urls(host: str, machine_type: str) -> Tuple[str, str]:
+    """Return sensible default (health_url, metrics_url) per inference engine/provider."""
+    base = (host or "").rstrip("/")
+    if not base:
+        return "", ""
+    mtype = (machine_type or "vllm").lower()
+    if mtype == "ollama":
+        return f"{base}/api/tags", ""
+    if mtype in ("openai", "anthropic", "gemini", "custom"):
+        if base.endswith("/v1"):
+            return f"{base}/models", ""
+        return f"{base}/v1/models", ""
+    return f"{base}/health", f"{base}/metrics"
+
+
 def resolve_machine_urls(
     machine: Dict[str, Any], docker_map: Dict[str, Dict[str, Any]]
 ) -> Tuple[str, str, str]:
     """Resolve reachable (base_url, health_url, metrics_url) both inside Docker and on host."""
     raw_host = (machine.get("host") or "").rstrip("/")
+    machine_type = (machine.get("machine_type") or "vllm").lower()
     container = (machine.get("docker_container") or "").strip()
     in_docker = os.path.exists("/.dockerenv")
 
@@ -201,20 +227,22 @@ def resolve_machine_urls(
             base_url = f"http://127.0.0.1:{dinfo['host_port']}"
         elif dinfo.get("ip"):
             parsed = urlparse(raw_host)
-            port = parsed.port or 8000
+            default_port = 11434 if machine_type == "ollama" else 8000
+            port = parsed.port or default_port
             base_url = f"http://{dinfo['ip']}:{port}"
 
+    default_health, default_metrics = default_probe_urls(base_url, machine_type)
     health_url = (machine.get("health_url") or "").strip()
     metrics_url = (machine.get("metrics_url") or "").strip()
 
     if base_url != raw_host:
-        health_url = f"{base_url}/health"
-        metrics_url = f"{base_url}/metrics"
+        health_url = default_health
+        metrics_url = default_metrics
     else:
         if not health_url and base_url:
-            health_url = f"{base_url}/health"
-        if not metrics_url and base_url:
-            metrics_url = f"{base_url}/metrics"
+            health_url = default_health
+        if not metrics_url and base_url and machine_type in ("vllm", "vllm-omni", "sglang", "litellm"):
+            metrics_url = default_metrics
 
     return base_url, health_url, metrics_url
 
@@ -403,28 +431,60 @@ class TelemetryCollector:
         self, client: httpx.AsyncClient, machine: Dict[str, Any], docker_map: Dict[str, Dict[str, Any]]
     ) -> Tuple[int, Dict[str, Any]]:
         mid = machine["id"]
+        machine_type = (machine.get("machine_type") or "vllm").lower()
         cname = (machine.get("docker_container") or "").strip()
         dinfo = docker_map.get(cname, {})
         docker_status = dinfo.get("status", "")
         docker_health = dinfo.get("health", "")
 
         base_url, health_url, metrics_url = resolve_machine_urls(machine, docker_map)
-        models_url = f"{base_url}/v1/models" if base_url else ""
+        models_url = f"{base_url}/models" if base_url.endswith("/v1") else (f"{base_url}/v1/models" if base_url else "")
 
         status = "Offline"
         probe_latency_ms = None
         loaded_models: List[str] = []
         parsed_metrics: Dict[str, float] = {}
+        is_cloud_or_api = machine_type in ("openai", "anthropic", "gemini", "custom")
 
         if cname and dinfo and docker_status != "running":
             status = "Offline"
         elif health_url:
             t0 = time.perf_counter()
             try:
-                r_health = await client.get(health_url, timeout=2.0)
+                r_health = await client.get(health_url, timeout=2.5)
                 probe_latency_ms = round((time.perf_counter() - t0) * 1000, 1)
                 if r_health.status_code < 400:
                     status = "Healthy"
+                    if machine_type == "ollama" and "/api/tags" in health_url:
+                        try:
+                            tags_models = r_health.json().get("models") or []
+                            loaded_models = [str(x.get("name")) for x in tags_models if x.get("name")]
+                        except Exception:
+                            pass
+                    elif is_cloud_or_api and health_url.endswith("/models"):
+                        try:
+                            mdata = r_health.json().get("data") or []
+                            loaded_models = [str(x.get("id")) for x in mdata if x.get("id")]
+                        except Exception:
+                            pass
+                elif is_cloud_or_api and r_health.status_code in (401, 403):
+                    # Reachable cloud/API endpoint requiring authentication
+                    status = "Healthy"
+                elif r_health.status_code == 404 and models_url and health_url != models_url:
+                    # Fallback for OpenAI-compatible servers that expose /v1/models without /health
+                    r_fb = await client.get(models_url, timeout=2.5)
+                    probe_latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+                    if r_fb.status_code < 400:
+                        status = "Healthy"
+                        try:
+                            mdata = r_fb.json().get("data") or []
+                            loaded_models = [str(x.get("id")) for x in mdata if x.get("id")]
+                        except Exception:
+                            pass
+                    elif r_fb.status_code in (401, 403):
+                        status = "Healthy"
+                    else:
+                        status = "Degraded"
                 else:
                     status = "Degraded"
             except Exception:
@@ -434,15 +494,16 @@ class TelemetryCollector:
                     status = "Offline"
 
             if status in ("Healthy", "Degraded"):
-                try:
-                    r_models = await client.get(models_url, timeout=2.0)
-                    if r_models.status_code == 200:
-                        mdata = r_models.json().get("data") or []
-                        loaded_models = [str(x.get("id")) for x in mdata if x.get("id")]
-                except Exception:
-                    pass
+                if not loaded_models and models_url and not is_cloud_or_api:
+                    try:
+                        r_models = await client.get(models_url, timeout=2.0)
+                        if r_models.status_code == 200:
+                            mdata = r_models.json().get("data") or []
+                            loaded_models = [str(x.get("id")) for x in mdata if x.get("id")]
+                    except Exception:
+                        pass
 
-                if metrics_url:
+                if metrics_url and machine_type in ("vllm", "vllm-omni", "sglang", "litellm"):
                     try:
                         r_met = await client.get(metrics_url, timeout=2.0)
                         if r_met.status_code == 200:
@@ -528,7 +589,7 @@ class TelemetryCollector:
             except Exception as exc:
                 logger.warning("Telemetry collect loop error: %s", exc)
             try:
-                await asyncio.wait_for(self._stop_event.wait(), timeout=2.0)
+                await asyncio.wait_for(self._stop_event.wait(), timeout=POLL_INTERVAL_SEC)
             except asyncio.TimeoutError:
                 pass
 

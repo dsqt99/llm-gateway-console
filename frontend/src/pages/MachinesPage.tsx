@@ -16,6 +16,16 @@ function vramBarColor(pct: number): string {
   return "bg-[#10B981]";
 }
 
+const ENGINE_OPTIONS: { value: string; label: string; placeholder: string; defaultSlots: number }[] = [
+  { value: "vllm", label: "vLLM", placeholder: "http://localhost:8000", defaultSlots: 16 },
+  { value: "sglang", label: "SGLang", placeholder: "http://localhost:30000", defaultSlots: 16 },
+  { value: "ollama", label: "Ollama", placeholder: "http://localhost:11434", defaultSlots: 4 },
+  { value: "openai", label: "OpenAI-Compatible", placeholder: "https://api.openai.com/v1", defaultSlots: 64 },
+  { value: "anthropic", label: "Anthropic", placeholder: "https://api.anthropic.com", defaultSlots: 64 },
+  { value: "gemini", label: "Google Gemini", placeholder: "https://generativelanguage.googleapis.com", defaultSlots: 64 },
+  { value: "custom", label: "Custom LLM API", placeholder: "https://api.example.com/v1", defaultSlots: 32 },
+];
+
 export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const { t } = useI18n();
   const [machines, setMachines] = useState<MachineRecord[]>([]);
@@ -23,11 +33,13 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
   const [loadedOnce, setLoadedOnce] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
-  const [host, setHost] = useState("http://192.168.1.50:8000");
+  const [host, setHost] = useState("");
   const [mType, setMType] = useState("vllm");
   const [maxSlots, setMaxSlots] = useState(16);
   const [color, setColor] = useState("#0D9488");
   const [notes, setNotes] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [probeMsg, setProbeMsg] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ machine: MachineRecord; action: "start" | "stop" | "restart" } | null>(null);
   const [delTarget, setDelTarget] = useState<MachineRecord | null>(null);
@@ -63,24 +75,35 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
     return () => window.removeEventListener("keydown", onKey);
   }, [modalOpen]);
 
+  const selectedEngine = ENGINE_OPTIONS.find((o) => o.value === mType) || ENGINE_OPTIONS[0];
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiFetch("/api/machines", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        host,
-        machine_type: mType,
-        max_slots: maxSlots,
-        color,
-        enabled: true,
-        notes,
-      }),
-    });
-    setModalOpen(false);
-    setName("");
-    setNotes("");
-    await load();
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await apiFetch("/api/machines", {
+        method: "POST",
+        body: JSON.stringify({
+          name: name.trim(),
+          host: host.trim(),
+          machine_type: mType,
+          max_slots: maxSlots,
+          color,
+          enabled: true,
+          notes: notes.trim(),
+        }),
+      });
+      setModalOpen(false);
+      setName("");
+      setHost("");
+      setNotes("");
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to add machine.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleProbe = async (m: MachineRecord) => {
@@ -311,6 +334,11 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
               </button>
             </div>
             <form onSubmit={handleAdd} className="space-y-3.5 text-[13px]">
+              {formError && (
+                <div className="p-2.5 rounded-lg bg-[#FFF1F2] dark:bg-rose-500/10 border border-[#FECDD3] dark:border-rose-500/25 text-[#BE123C] dark:text-rose-300 text-[12px]">
+                  {formError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
@@ -321,18 +349,28 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                     onChange={(e) => setName(e.target.value)}
                     required
                     className="input-field"
-                    placeholder="h100-node-02"
+                    placeholder="gpu-node-01"
                   />
                 </div>
                 <div>
                   <label className="block text-[12px] font-medium text-[#575753] dark:text-[#A1A1AA] mb-1">
                     Engine
                   </label>
-                  <select value={mType} onChange={(e) => setMType(e.target.value)} className="input-field">
-                    <option value="vllm">vLLM</option>
-                    <option value="sglang">SGLang</option>
-                    <option value="ollama">Ollama</option>
-                    <option value="openai">OpenAI-Compatible</option>
+                  <select
+                    value={mType}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setMType(next);
+                      const opt = ENGINE_OPTIONS.find((o) => o.value === next);
+                      if (opt) setMaxSlots(opt.defaultSlots);
+                    }}
+                    className="input-field"
+                  >
+                    {ENGINE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -345,6 +383,7 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                   onChange={(e) => setHost(e.target.value)}
                   required
                   className="input-field font-mono text-xs"
+                  placeholder={selectedEngine.placeholder}
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -385,8 +424,12 @@ export const MachinesPage: React.FC<{ user: AuthUser }> = ({ user }) => {
                 >
                   {t("cancel")}
                 </button>
-                <button type="submit" className="btn-primary px-4 py-2 sm:py-1.5 text-[13px]">
-                  {t("save")}
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-primary px-4 py-2 sm:py-1.5 text-[13px] disabled:opacity-50"
+                >
+                  {submitting ? t("saving") : t("save")}
                 </button>
               </div>
             </form>

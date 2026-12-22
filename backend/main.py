@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from benchmark_runner import run_benchmark_job
-from collector import _inspect_docker_containers, collector, resolve_machine_urls
+from collector import _inspect_docker_containers, collector, default_probe_urls, resolve_machine_urls
 from config import (
     COOKIE_SECURE,
     CORS_ORIGINS,
@@ -30,6 +30,8 @@ from config import (
     GATEWAY_HOST,
     GATEWAY_PORT,
     LITELLM_API_BASE,
+    LITELLM_PUBLIC_BASE_URL,
+    LOG_LEVEL,
     get_bootstrap_admin_password,
     get_ingest_secret,
     get_litellm_master_key,
@@ -57,7 +59,10 @@ from security import (
     verify_password,
 )
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+logging.basicConfig(
+    level=getattr(logging, LOG_LEVEL, logging.INFO),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
 logger = logging.getLogger("gateway-console")
 
 RANGE_MINUTES = {
@@ -168,7 +173,7 @@ class LoginRequest(BaseModel):
 class MachineCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=64)
     host: str = Field(..., min_length=5, max_length=255)
-    machine_type: str = Field("vllm", pattern="^(vllm|vllm-omni|ollama|sglang|openai|litellm)$")
+    machine_type: str = Field("vllm", pattern="^(vllm|vllm-omni|ollama|sglang|openai|anthropic|gemini|litellm|custom)$")
     metrics_url: str = Field("", max_length=255)
     health_url: str = Field("", max_length=255)
     docker_container: str = Field("", max_length=100)
@@ -186,7 +191,8 @@ class MachineActionRequest(BaseModel):
 class UpstreamCreate(BaseModel):
     model_name: str = Field(..., min_length=1, max_length=140)
     upstream_model: str = Field(..., min_length=1, max_length=160)
-    api_base: str = Field(..., min_length=5, max_length=255)
+    api_base: str = Field("", max_length=255)
+    api_key_ref: str = Field("", max_length=255)
     machine_id: Optional[int] = None
     mode: str = Field("chat", pattern="^(chat|embedding|rerank|image_generation|audio)$")
     max_parallel_requests: int = Field(16, ge=1, le=256)
@@ -895,6 +901,15 @@ async def get_request_detail(req_id: int, _user: Dict[str, Any] = Depends(requir
     return dict(row)
 
 
+def _mask_api_key_ref(raw: str) -> str:
+    val = (raw or "").strip()
+    if not val or val.upper() == "EMPTY" or val.startswith("os.environ/"):
+        return val
+    if len(val) > 6:
+        return f"••••••••{val[-4:]}"
+    return "••••••••"
+
+
 # ----------------- Upstreams -----------------
 @app.get("/api/upstreams")
 async def list_upstreams(_user: Dict[str, Any] = Depends(require_user)):
@@ -910,7 +925,10 @@ async def list_upstreams(_user: Dict[str, Any] = Depends(require_user)):
     items = []
     for r in rows:
         d = dict(r)
+        raw_key_ref = str(d.get("api_key_ref") or "").strip()
         tel = live_state.machine_telemetry.get(d["machine_id"] or -1, {})
+        d["api_key_ref"] = _mask_api_key_ref(raw_key_ref)
+        d["has_api_key"] = bool(raw_key_ref and raw_key_ref.upper() != "EMPTY")
         d["machine_status"] = tel.get("status", "Unknown")
         d["enabled"] = bool(d["enabled"])
         d["supports_vision"] = bool(d["supports_vision"])
@@ -927,23 +945,28 @@ async def create_upstream(
     user: Dict[str, Any] = Depends(require_role("admin", "operator")),
 ):
     try:
-        clean_base = validate_http_url(payload.api_base)
+        clean_base = validate_http_url(payload.api_base, allow_empty=True)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+    clean_key_ref = payload.api_key_ref.strip()
+    if clean_key_ref.startswith("••••"):
+        raise HTTPException(status_code=400, detail="Invalid api_key_ref value.")
 
     with db_session() as conn:
         cur = conn.execute(
             """
             INSERT INTO upstreams (
-                model_name, upstream_model, api_base, machine_id, mode, max_parallel_requests,
+                model_name, upstream_model, api_base, api_key_ref, machine_id, mode, max_parallel_requests,
                 weight, priority, enabled, supports_vision, supports_tools, supports_reasoning,
                 max_input_tokens, max_output_tokens, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 payload.model_name.strip(),
                 payload.upstream_model.strip(),
                 clean_base,
+                clean_key_ref,
                 payload.machine_id,
                 payload.mode,
                 payload.max_parallel_requests,
@@ -971,18 +994,23 @@ async def update_upstream(
     user: Dict[str, Any] = Depends(require_role("admin", "operator")),
 ):
     try:
-        clean_base = validate_http_url(payload.api_base)
+        clean_base = validate_http_url(payload.api_base, allow_empty=True)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
     with db_session() as conn:
-        row = conn.execute("SELECT id FROM upstreams WHERE id = ?", (upstream_id,)).fetchone()
+        row = conn.execute("SELECT id, api_key_ref FROM upstreams WHERE id = ?", (upstream_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Upstream not found.")
+        incoming_key_ref = payload.api_key_ref.strip()
+        if incoming_key_ref.startswith("••••"):
+            clean_key_ref = str(row["api_key_ref"] or "")
+        else:
+            clean_key_ref = incoming_key_ref
         conn.execute(
             """
             UPDATE upstreams
-            SET model_name = ?, upstream_model = ?, api_base = ?, machine_id = ?, mode = ?,
+            SET model_name = ?, upstream_model = ?, api_base = ?, api_key_ref = ?, machine_id = ?, mode = ?,
                 max_parallel_requests = ?, weight = ?, priority = ?, enabled = ?,
                 supports_vision = ?, supports_tools = ?, supports_reasoning = ?,
                 max_input_tokens = ?, max_output_tokens = ?
@@ -992,6 +1020,7 @@ async def update_upstream(
                 payload.model_name.strip(),
                 payload.upstream_model.strip(),
                 clean_base,
+                clean_key_ref,
                 payload.machine_id,
                 payload.mode,
                 payload.max_parallel_requests,
@@ -1072,8 +1101,9 @@ async def create_machine(
 ):
     try:
         host = validate_http_url(payload.host)
-        metrics_url = validate_http_url(payload.metrics_url, allow_empty=True) or f"{host}/metrics"
-        health_url = validate_http_url(payload.health_url, allow_empty=True) or f"{host}/health"
+        def_health, def_metrics = default_probe_urls(host, payload.machine_type)
+        metrics_url = validate_http_url(payload.metrics_url, allow_empty=True) or def_metrics
+        health_url = validate_http_url(payload.health_url, allow_empty=True) or def_health
         container = validate_container_name(payload.docker_container)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -1117,8 +1147,9 @@ async def update_machine(
 ):
     try:
         host = validate_http_url(payload.host)
-        metrics_url = validate_http_url(payload.metrics_url, allow_empty=True) or f"{host}/metrics"
-        health_url = validate_http_url(payload.health_url, allow_empty=True) or f"{host}/health"
+        def_health, def_metrics = default_probe_urls(host, payload.machine_type)
+        metrics_url = validate_http_url(payload.metrics_url, allow_empty=True) or def_metrics
+        health_url = validate_http_url(payload.health_url, allow_empty=True) or def_health
         container = validate_container_name(payload.docker_container)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -1175,17 +1206,41 @@ async def probe_machine_endpoint(machine_id: int, _user: Dict[str, Any] = Depend
     if not row:
         raise HTTPException(status_code=404, detail="Machine not found.")
     m = dict(row)
+    mtype = (m.get("machine_type") or "vllm").lower()
+    is_cloud_or_api = mtype in ("openai", "anthropic", "gemini", "custom")
     docker_map = await asyncio.to_thread(_inspect_docker_containers)
     base_url, health_url, _ = resolve_machine_urls(m, docker_map)
+    models_url = f"{base_url}/models" if base_url.endswith("/v1") else f"{base_url}/v1/models"
     t0 = time.perf_counter()
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            rh = await client.get(health_url or f"{base_url}/health")
-            rm = await client.get(f"{base_url}/v1/models")
-            models = [x.get("id") for x in (rm.json().get("data") or [])] if rm.status_code == 200 else []
+        async with httpx.AsyncClient(timeout=3.5) as client:
+            rh = await client.get(health_url or models_url)
+            status_code = rh.status_code
+            models: List[str] = []
+            ok = status_code < 400 or (is_cloud_or_api and status_code in (401, 403))
+
+            if mtype == "ollama" and "/api/tags" in (health_url or "") and status_code == 200:
+                tags_models = rh.json().get("models") or []
+                models = [str(x.get("name")) for x in tags_models if x.get("name")]
+            elif is_cloud_or_api and (health_url or "").endswith("/models") and status_code == 200:
+                models = [str(x.get("id")) for x in (rh.json().get("data") or []) if x.get("id")]
+            elif status_code == 404 and health_url != models_url:
+                rm = await client.get(models_url)
+                status_code = rm.status_code
+                ok = status_code < 400 or status_code in (401, 403)
+                if status_code == 200:
+                    models = [str(x.get("id")) for x in (rm.json().get("data") or []) if x.get("id")]
+            elif ok and not is_cloud_or_api:
+                try:
+                    rm = await client.get(models_url)
+                    if rm.status_code == 200:
+                        models = [str(x.get("id")) for x in (rm.json().get("data") or []) if x.get("id")]
+                except Exception:
+                    pass
+
             return {
-                "ok": rh.status_code < 400,
-                "status_code": rh.status_code,
+                "ok": ok,
+                "status_code": status_code,
                 "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
                 "models": models,
             }
@@ -1406,7 +1461,7 @@ async def get_connect_info(_user: Dict[str, Any] = Depends(require_user)):
         models = [r["model_name"] for r in conn.execute("SELECT DISTINCT model_name FROM upstreams WHERE enabled = 1 ORDER BY model_name").fetchall()]
         keys = [r["name"] for r in conn.execute("SELECT name FROM api_keys WHERE active = 1 ORDER BY name").fetchall()]
     return {
-        "litellm_base_url": f"{LITELLM_API_BASE}/v1",
+        "litellm_base_url": f"{LITELLM_PUBLIC_BASE_URL}/v1",
         "litellm_healthy": live_state.litellm_healthy,
         "models": models,
         "key_aliases": keys or ["master-key"],

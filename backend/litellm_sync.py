@@ -26,16 +26,32 @@ ALLOWED_STRATEGIES = {
 def _infer_machine_type(api_base: str, upstream_model: str, mode: str, hostname: str) -> str:
     lower_model = upstream_model.lower()
     lower_host = hostname.lower()
-    parsed = urlparse(api_base)
-    if "ollama" in lower_model or "ollama" in lower_host or parsed.port == 11434:
+    parsed = urlparse(api_base) if api_base else None
+    if lower_model.startswith("anthropic/") or "anthropic" in lower_host:
+        return "anthropic"
+    if lower_model.startswith("gemini/") or "generativelanguage.googleapis" in lower_host:
+        return "gemini"
+    if "ollama" in lower_model or "ollama" in lower_host or (parsed and parsed.port == 11434):
         return "ollama"
     if mode == "image_generation":
         return "vllm-omni"
     if "sglang" in lower_model or "sglang" in lower_host:
         return "sglang"
-    if "vllm" in lower_model or ("." not in lower_host and lower_host not in ("localhost", "127.0.0.1")):
+    if lower_model.startswith("openai/") and not api_base:
+        return "openai"
+    if "vllm" in lower_model or (lower_host and "." not in lower_host and lower_host not in ("localhost", "127.0.0.1")):
         return "vllm"
     return "openai"
+
+
+def _default_health_metrics(root_url: str, machine_type: str) -> tuple[str, str]:
+    if machine_type == "ollama":
+        return f"{root_url}/api/tags", ""
+    if machine_type in ("openai", "anthropic", "gemini", "custom"):
+        if root_url.endswith("/v1"):
+            return f"{root_url}/models", ""
+        return f"{root_url}/v1/models", ""
+    return f"{root_url}/health", f"{root_url}/metrics"
 
 
 def _base_root_url(api_base: str) -> str:
@@ -87,62 +103,68 @@ def bootstrap_from_litellm_and_docker() -> None:
             model_name = str(item.get("model_name") or "").strip()
             upstream_model = str(lp.get("model") or model_name).strip()
             api_base = str(lp.get("api_base") or "").strip().rstrip("/")
-            if not model_name or not api_base:
+            api_key_ref = str(lp.get("api_key") or "").strip()
+            if not model_name:
                 continue
 
-            parsed = urlparse(api_base)
-            hostname = (parsed.hostname or f"host-{idx}").lower()
-            root_url = _base_root_url(api_base)
             mode = str(mi.get("mode") or ("embedding" if "embedding" in model_name.lower() else "rerank" if "rerank" in model_name.lower() else "chat"))
+            machine_id = None
+            machine_name = None
 
-            if root_url not in host_to_machine_id:
-                container = hostname if hostname in docker_map else (hostname if "." not in hostname and hostname not in ("localhost", "127.0.0.1") else "")
-                dinfo = docker_map.get(container) or {}
+            if api_base:
+                parsed = urlparse(api_base)
+                hostname = (parsed.hostname or f"host-{idx}").lower()
+                root_url = _base_root_url(api_base)
 
-                m_name = hostname
-                if m_name in used_machine_names:
-                    port_suffix = f"-{parsed.port}" if parsed.port else f"-{idx}"
-                    m_name = f"{hostname}{port_suffix}"
-                used_machine_names.add(m_name)
+                if root_url not in host_to_machine_id:
+                    container = hostname if hostname in docker_map else (hostname if "." not in hostname and hostname not in ("localhost", "127.0.0.1") else "")
+                    dinfo = docker_map.get(container) or {}
 
-                m_type = _infer_machine_type(api_base, upstream_model, mode, hostname)
-                gpu_indices = dinfo.get("gpu_indices") or []
-                max_slots = int(dinfo.get("vllm_max_num_seqs") or lp.get("max_parallel_requests") or 16)
-                color = PALETTE[color_idx % len(PALETTE)]
-                color_idx += 1
-                notes = f"Auto-discovered from litellm_config.yaml ({root_url})"
+                    m_name = hostname
+                    if m_name in used_machine_names:
+                        port_suffix = f"-{parsed.port}" if parsed.port else f"-{idx}"
+                        m_name = f"{hostname}{port_suffix}"
+                    used_machine_names.add(m_name)
 
-                conn.execute(
-                    """
-                    INSERT OR IGNORE INTO machines
-                    (name, host, machine_type, metrics_url, health_url, docker_container, gpu_indices_json, max_slots, color, enabled, notes, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
-                    """,
-                    (
-                        m_name,
-                        root_url,
-                        m_type,
-                        f"{root_url}/metrics",
-                        f"{root_url}/health",
-                        container,
-                        json.dumps(gpu_indices),
-                        max_slots,
-                        color,
-                        notes,
-                        now,
-                    ),
-                )
-                row = conn.execute("SELECT id FROM machines WHERE name = ?", (m_name,)).fetchone()
-                if row:
-                    host_to_machine_id[root_url] = row["id"]
-                    host_to_machine_name[root_url] = m_name
+                    m_type = _infer_machine_type(api_base, upstream_model, mode, hostname)
+                    health_url, metrics_url = _default_health_metrics(root_url, m_type)
+                    gpu_indices = dinfo.get("gpu_indices") or []
+                    max_slots = int(dinfo.get("vllm_max_num_seqs") or lp.get("max_parallel_requests") or 16)
+                    color = PALETTE[color_idx % len(PALETTE)]
+                    color_idx += 1
+                    notes = f"Auto-discovered from litellm_config.yaml ({root_url})"
 
-            machine_id = host_to_machine_id.get(root_url)
-            machine_name = host_to_machine_name.get(root_url)
-            if machine_name:
-                targets = model_to_machines.setdefault(model_name, [])
-                if machine_name not in targets:
-                    targets.append(machine_name)
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO machines
+                        (name, host, machine_type, metrics_url, health_url, docker_container, gpu_indices_json, max_slots, color, enabled, notes, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                        """,
+                        (
+                            m_name,
+                            root_url,
+                            m_type,
+                            metrics_url,
+                            health_url,
+                            container,
+                            json.dumps(gpu_indices),
+                            max_slots,
+                            color,
+                            notes,
+                            now,
+                        ),
+                    )
+                    row = conn.execute("SELECT id FROM machines WHERE name = ?", (m_name,)).fetchone()
+                    if row:
+                        host_to_machine_id[root_url] = row["id"]
+                        host_to_machine_name[root_url] = m_name
+
+                machine_id = host_to_machine_id.get(root_url)
+                machine_name = host_to_machine_name.get(root_url)
+                if machine_name:
+                    targets = model_to_machines.setdefault(model_name, [])
+                    if machine_name not in targets:
+                        targets.append(machine_name)
 
             raw_upstream_tail = upstream_model.split("/", 1)[-1]
             if model_name == "default" or (raw_upstream_tail and model_name != raw_upstream_tail):
@@ -151,14 +173,15 @@ def bootstrap_from_litellm_and_docker() -> None:
             conn.execute(
                 """
                 INSERT INTO upstreams
-                (model_name, upstream_model, api_base, machine_id, mode, max_parallel_requests, weight, priority, enabled,
+                (model_name, upstream_model, api_base, api_key_ref, machine_id, mode, max_parallel_requests, weight, priority, enabled,
                  supports_vision, supports_tools, supports_reasoning, max_input_tokens, max_output_tokens, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 1.0, 100, 1, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1.0, 100, 1, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     model_name,
                     upstream_model,
                     api_base,
+                    api_key_ref,
                     machine_id,
                     mode,
                     int(lp.get("max_parallel_requests") or 16),
@@ -228,13 +251,21 @@ def sync_to_litellm_config() -> Dict[str, Any]:
 
     new_model_list: List[Dict[str, Any]] = []
     for u in upstreams:
+        api_base = str(u["api_base"] or "").strip()
+        api_key_ref = str(u["api_key_ref"] or "").strip()
+        litellm_params: Dict[str, Any] = {
+            "model": u["upstream_model"],
+        }
+        if api_base:
+            litellm_params["api_base"] = api_base
+        if api_key_ref:
+            litellm_params["api_key"] = api_key_ref
+        elif api_base:
+            litellm_params["api_key"] = "EMPTY"
+
         entry: Dict[str, Any] = {
             "model_name": u["model_name"],
-            "litellm_params": {
-                "model": u["upstream_model"],
-                "api_base": u["api_base"],
-                "api_key": "EMPTY",
-            },
+            "litellm_params": litellm_params,
         }
         if u["max_parallel_requests"]:
             entry["litellm_params"]["max_parallel_requests"] = int(u["max_parallel_requests"])
